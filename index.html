@@ -74,6 +74,16 @@ html.landing-active body,html.login-active body{overflow-y:auto!important;height
 .section-header{background:var(--sage);color:white;border-radius:16px;padding:16px 20px;margin-bottom:20px;text-align:center;}
 .section-header h2{font-size:18px;font-weight:700;}
 .section-header p{font-size:13px;opacity:0.88;margin-top:4px;}
+.survey-section#sensory,.survey-section#temperament{max-width:720px;margin:auto;}
+.profile-review .summary-row{display:block;line-height:1.7;padding:10px 0;}
+.profile-review .summary-val{display:block;text-align:right;max-width:100%;white-space:pre-wrap;}
+.profile-review h3{color:#526c52;font-size:17px;}
+.observation{border:0;min-width:0;margin-bottom:24px;}
+.observation legend{font-size:16px;font-weight:700;line-height:1.6;margin-bottom:8px;}
+.observation small{display:block;color:var(--soft-brown);font-weight:400;}
+.observation label{display:flex;align-items:center;gap:9px;min-height:44px;padding:8px 12px;border:1px solid #e5ded3;border-radius:12px;margin-bottom:6px;cursor:pointer;font-size:15px;line-height:1.5;}
+.observation label:has(:checked){background:var(--sage-pale);border-color:var(--sage);}
+#surveyScreen .observation label input{width:17px;height:17px;flex:none;accent-color:#527651;margin:0;padding:0;}
 .survey-nav{display:flex;gap:12px;margin-top:24px;}
 .btn-next{flex:2;}
 .btn-prev{flex:1;background:var(--sage-pale)!important;color:var(--soft-brown)!important;}
@@ -284,19 +294,6 @@ textarea{resize:vertical;min-height:76px;}
 .policy-text ul,.policy-text ol{padding-right:20px;margin-bottom:10px;}
 .policy-text li{font-size:14px;color:var(--warm-brown);line-height:1.85;margin-bottom:6px;}
 
-.guide-link{width:100%;border:0;font:inherit;color:inherit;text-align:right;}
-.guide{max-width:640px;margin:auto;padding:22px 16px 48px;line-height:1.7;}
-.guide header{text-align:center;padding:12px 0 22px;}
-.guide h1{font-size:26px;}
-.guide summary{cursor:pointer;font-weight:700;}
-.guide details p{margin-top:10px;color:#466349;}
-.guide details,.guide fieldset{min-width:0;border:0;background:white;border-radius:var(--radius);box-shadow:var(--shadow);padding:18px;margin-bottom:16px;}
-.guide legend{float:right;width:100%;font-weight:700;margin-bottom:10px;}
-.guide label{clear:both;display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid #eee7dc;border-radius:12px;margin-top:7px;cursor:pointer;}
-.guide label:has(:checked){background:var(--sage-pale);border-color:var(--sage);}
-.guide input{accent-color:#48684b;width:18px;height:18px;flex:none;}
-.guide output{display:block;margin-top:12px;color:#466349;}
-.guide output:empty{display:none;}
 </style>
 </head>
 <body>
@@ -686,22 +683,6 @@ textarea{resize:vertical;min-height:76px;}
       </div>
       <div class="form-group"><label>كم عدد القيلولات في النهار؟</label><input type="number" id="s_napsCount" placeholder="مثال: 2" min="0" max="5"></div>
       <div class="form-group"><label>هل القيلولات منتظمة؟</label><textarea id="s_napsRoutine" placeholder="اشرحي..."></textarea></div>
-      <div class="form-group"><label>كيف ترين طباع طفلك؟</label>
-        <div class="radio-group" id="rg_personality">
-          <div class="radio-option" onclick="selectRadio('rg_personality',this,'حساس')">حساس</div>
-          <div class="radio-option" onclick="selectRadio('rg_personality',this,'هادئ')">هادئ</div>
-          <div class="radio-option" onclick="selectRadio('rg_personality',this,'اجتماعي')">اجتماعي</div>
-          <div class="radio-option" onclick="selectRadio('rg_personality',this,'حركي')">حركي</div>
-        </div>
-      </div>
-      <div class="form-group"><label>اشرحي طباع طفلك بشكل مبسط</label><textarea id="s_personalityDesc" placeholder="اشرحي..."></textarea></div>
-      <div class="form-group"><label>مزاج طفلك خلال اليوم</label>
-        <div class="radio-group" id="rg_mood">
-          <div class="radio-option" onclick="selectRadio('rg_mood',this,'مبسوط ومرتاح')">مبسوط ومرتاح</div>
-          <div class="radio-option" onclick="selectRadio('rg_mood',this,'متقلب')">متقلب</div>
-          <div class="radio-option" onclick="selectRadio('rg_mood',this,'كثير البكاء')">كثير البكاء</div>
-        </div>
-      </div>
       <div class="form-group"><label>هل يستخدم المصاصة؟</label>
         <div class="radio-group" id="rg_pacifier">
           <div class="radio-option" onclick="selectRadio('rg_pacifier',this,'لا')">لا</div>
@@ -710,6 +691,30 @@ textarea{resize:vertical;min-height:76px;}
         </div>
       </div>
       <div class="form-group"><label>هل حصل حدث أثر على نومه مؤخراً؟</label><textarea id="s_recentEvent" placeholder="مثال: مرض، سفر..."></textarea></div>
+      <div class="survey-nav">
+        <button class="btn-primary btn-next" onclick="nextSection()">التالي ←</button>
+        <button class="btn-primary btn-prev" onclick="prevSection()">← رجوع</button>
+      </div>
+    </div>
+    <div class="survey-section" id="sensory">
+      <div class="section-header"><h2>🍃 الحسّيات والاستجابات الحسية</h2><p>الأسئلة اختيارية. جاوبي حسب ما تلاحظينه على طفلك حاليًا.</p></div>
+      <div id="sensoryQuestions"></div>
+      <div class="survey-nav">
+        <button class="btn-primary btn-next" onclick="nextSection()">التالي ←</button>
+        <button class="btn-primary btn-prev" onclick="prevSection()">← رجوع</button>
+      </div>
+    </div>
+    <div class="survey-section" id="temperament">
+      <div class="section-header"><h2>🌻 طباع الطفل</h2><p>الأسئلة اختيارية. جاوبي حسب ما تلاحظينه على طفلك حاليًا.</p></div>
+      <div id="temperamentQuestions"></div>
+      <div class="form-group"><label>مزاج طفلك خلال اليوم</label>
+        <div class="radio-group" id="rg_mood">
+          <div class="radio-option" onclick="selectRadio('rg_mood',this,'مبسوط ومرتاح')">مبسوط ومرتاح</div>
+          <div class="radio-option" onclick="selectRadio('rg_mood',this,'متقلب')">متقلب</div>
+          <div class="radio-option" onclick="selectRadio('rg_mood',this,'كثير البكاء')">كثير البكاء</div>
+        </div>
+      </div>
+      <div class="form-group"><label>اشرحي طباع طفلك بشكل مبسط</label><textarea id="s_personalityDesc" placeholder="اشرحي..."></textarea></div>
       <div class="survey-nav">
         <button class="btn-primary btn-next" onclick="nextSection()">التالي ←</button>
         <button class="btn-primary btn-prev" onclick="prevSection()">← رجوع</button>
@@ -779,20 +784,10 @@ textarea{resize:vertical;min-height:76px;}
       </div>
       <span style="color:var(--sage-light);font-size:22px">‹</span>
     </div>
-    <button class="home-card guide-link" data-guide="sensoryScreen">
-      <span class="home-card-icon">🍃</span>
-      <span><span class="home-card-title">الحسّيات</span><br>الصوت والضوء واللمس قبل النوم</span>
-    </button>
-    <button class="home-card guide-link" data-guide="temperamentScreen">
-      <span class="home-card-icon">🌻</span>
-      <span><span class="home-card-title">طباع الطفل</span><br>أفكار لروتين نوم يناسب طباع طفلك</span>
-    </button>
   </div>
 </div>
 
 <!-- APP (DIARY) -->
-<div class="screen" id="sensoryScreen"></div>
-<div class="screen" id="temperamentScreen"></div>
 <div id="appScreen" class="screen">
   <div class="app-header">
     <button class="header-back" onclick="goHome()">← رئيسية</button>
@@ -977,65 +972,6 @@ const deleteClient  = async(code)=>{
 // UI
 const $=id=>document.getElementById(id);
 const showScreen=id=>{document.querySelectorAll('.screen').forEach(s=>{s.classList.remove('active');s.scrollTop=0;});const el=$(id);if(el){el.classList.add('active');el.scrollTop=0;}document.documentElement.classList.toggle('landing-active',id==='landingScreen');document.documentElement.classList.toggle('login-active',id==='loginScreen');};
-const guides={
-  sensoryScreen:[
-    ['لما يسمع طفلك أصوات البيت وقت النعاس، إيش يصير؟',
-      ['يلتفت لكل صوت','جرّبي إغلاق باب الغرفة بهدوء قبل بداية الروتين.'],
-      ['يهدأ مع صوت مألوف','ردّدي له نفس الأهزوجة بصوت خافت كل ليلة.']],
-    ['كيف يتفاعل مع الإضاءة؟',
-      ['يتابع الضوء بعينه وينشغل فيه','أبعدي الشاشات عن مجال نظره وخفّفي الإضاءة بالتدريج.'],
-      ['ينزعج إذا أظلمت الغرفة فجأة','اتركي ضوءًا خافتًا أثناء القصة ثم خفّفيه بهدوء.']],
-    ['كيف يستقبل اللمس وهو نعسان؟',
-      ['يرتاح مع التربيت','جرّبي تربيتًا خفيفًا بإيقاع ثابت ما دام مرتاحًا.'],
-      ['يتململ أو يبعد يدي','اتركي له مساحة وطمئنيه بصوتك من قريب.']]
-  ],
-};
-document.querySelectorAll('.guide-link').forEach(link=>{
-  const id=link.dataset.guide;
-  const screen=$(id);
-  const title=link.querySelector('.home-card-title').textContent;
-  if(id==='temperamentScreen'){
-    screen.innerHTML=`<article class="guide">
-      <button type="button" class="store-back-btn">→ العودة إلى رحلة النوم</button>
-      <header><span class="home-card-badge">تجربة</span><h1 tabindex="-1">${title}</h1>
-      <p>افتحي الموقف الأقرب لليلتكم وجرّبي فكرة واحدة تناسب عمر طفلك.</p></header>
-      <details><summary>يصعب عليه يترك اللعب</summary>
-        <p>قبل نهاية اللعب، قولي له «آخر دور، وبعدها نلبس البيجامة». خليه يشارك في توديع اللعبة ووضعها في مكانها لبكرة.</p></details>
-      <details><summary>يزيد نشاطه آخر اليوم</summary>
-        <p>قدّمي اللعب الحركي لوقت أبكر. قبل النوم، انتقلي معه لنشاط أهدأ مثل تقليب صفحات قصة قصيرة.</p></details>
-      <details><summary>يحب يطوّل السوالف وقت النوم</summary>
-        <p>خصّصي له وقتًا يحكي لك عن يومه قبل القصة. اختمي بجملة مألوفة مثل «أحب سوالفك، وبكرة نكمّل».</p></details>
-      <details><summary>ينزعج إذا تغيّر الروتين</summary>
-        <p>لو بتنامون في مكان جديد، حافظي على خطوتين يعرفها بنفس الترتيب، مثل القصة ثم الأهزوجة المعتادة.</p></details>
-    </article>`;
-  }else{
-    screen.innerHTML=`<form class="guide" autocomplete="off">
-      <button type="button" class="store-back-btn">→ العودة إلى رحلة النوم</button>
-      <header><span class="home-card-badge">تجربة</span><h1 tabindex="-1">${title}</h1>
-      <p>اختاري الأقرب لطفلك اليوم لتظهر لك فكرة تجرّبينها. تقدرين تتخطّين أي سؤال.</p>
-      <small>للملاحظة فقط. تُمسح اختياراتك عند الرجوع.</small></header>
-      ${guides[id].map(([question,...choices],i)=>`<fieldset>
-        <legend>${question}</legend>
-        ${choices.map(([label],j)=>`<label><input type="radio" name="${id}-${i}" value="${j}">${label}</label>`).join('')}
-        <output></output></fieldset>`).join('')}
-      <button type="reset" class="store-back-btn">مسح الاختيارات</button>
-    </form>`;
-    screen.querySelectorAll('fieldset').forEach((group,i)=>{
-      group.onchange=e=>group.querySelector('output').value=guides[id][i][Number(e.target.value)+1][1];
-    });
-  }
-  const form=screen.querySelector('form');
-  link.onclick=()=>{
-    form?.reset();
-    showScreen(id);
-    screen.querySelector('h1').focus();
-  };
-  screen.querySelector('button').onclick=()=>{
-    form?.reset();
-    showScreen('homeScreen');
-    link.focus();
-  };
-});
 function goToLogin(){showScreen('loginScreen');}
 const WHATSAPP_LINK = 'https://wa.me/966559159424'; // ← غيّري الرقم هنا
 function openWhatsApp(){window.open(WHATSAPP_LINK,'_blank');}
@@ -1206,12 +1142,81 @@ onAuthStateChanged(auth, async (fbUser)=>{
 
 // SURVEY
 let surveyLoadedCode=null, surveyLoadedUser=null, surveyLoadVersion=0, surveyLoading=false, surveySavePending=false, surveyInitialValues=null;
+const observations={
+  sensory:[
+    ['soundReaction','كيف يتفاعل طفلك مع الأصوات المفاجئة أو المرتفعة؟',['يفزع ويبكي','ينتبه ثم يهدأ بسرعة','لا يتأثر غالبًا','يستمتع بالأصوات المرتفعة']],
+    ['textures','هل يتضايق طفلك من بعض الملامس؟',['ملابس أو أقمشة معيّنة','ملمس بعض الأطعمة','اتساخ اليدين أو الوجه','العشب أو الرمل','لا ألاحظ ذلك','أخرى'],true],
+    ['lightReaction','كيف يتفاعل طفلك مع الإضاءة؟',['ينزعج من الإضاءة القوية','ينجذب للأضواء والحركة','لا ألاحظ تأثره']],
+    ['touchReaction','كيف يتفاعل طفلك مع الاحتضان واللمس؟',['يحب الاحتضان لفترات طويلة','يفضّل اللمسات الخفيفة','ينزعج من اللمس أحيانًا','يعتمد على حالته المزاجية']],
+    ['afterVisits','كيف يكون طفلك بعد الزيارات أو الأماكن المزدحمة؟',['مرهق وسريع الانزعاج','يزداد نشاطه ويصعب تهدئته','يحتاج وقتًا للهدوء','لا يتغيّر كثيرًا']],
+    ['calming','ما الأشياء التي تلاحظين أنها تساعد طفلك على الهدوء؟',['الاحتضان','التربيت','الحركة والتأرجح','الأصوات المتكررة','الهدوء والظلام','المصّ','مساحة خاصة دون لمس','أخرى'],true],
+    ['sensoryNotes','هل توجد ملاحظات أخرى عن استجابات طفلك الحسية؟']
+  ],
+  temperament:[
+    ['newPeople','كيف يتعامل طفلك مع الأشخاص الجدد؟',['يتفاعل معهم مباشرة','يحتاج وقتًا للتأقلم','يلتصق بي ويرفض التفاعل','يختلف حسب الشخص والموقف']],
+    ['newPlaces','كيف يتعامل طفلك مع الأماكن والتجارب الجديدة؟',['يستكشف بحماس','يراقب أولًا ثم يشارك','يتردّد ويحتاج إلى تشجيع','ينزعج ويصعب عليه التأقلم']],
+    ['routineChange','كيف يتعامل طفلك مع التغييرات في روتينه المعتاد؟',['يتأقلم بسهولة','يحتاج بعض الوقت','ينزعج بشكل واضح','يتأثر بقية اليوم']],
+    ['intensity','كيف تكون شدة ردود فعل طفلك عند الفرح أو الانزعاج؟',['خفيفة','متوسطة','قوية وواضحة جدًا']],
+    ['frustration','عندما يريد طفلك شيئًا ولا يحصل عليه، كيف يتصرف؟',['يتقبل الأمر بسهولة','يمكن تحويل انتباهه بسهولة','يصرّ على ما يريد','ينزعج بشدة ويصعب تحويل انتباهه']],
+    ['transitions','كيف يتعامل طفلك مع الانتقال من نشاط إلى آخر؟',['ينتقل بسهولة','يحتاج إلى تمهيد مسبق','يقاوم الانتقال غالبًا','يعتمد على النشاط']],
+    ['playFocus','كيف تصفين تركيز طفلك أثناء اللعب؟',['يستمر في نشاط واحد لفترة طويلة','ينتقل بين الأنشطة بسرعة','يتشتت بسهولة بما حوله','يعتمد على مدى اهتمامه بالنشاط']],
+    ['separation','كيف يتعامل طفلك مع ابتعادك عنه؟',['يتقبّل ابتعادي بسهولة','ينزعج قليلًا ثم يهدأ','يبحث عني باستمرار','يبكي ويصعب تهدئته']],
+    ['tiredSigns','كيف يظهر على طفلك التعب الشديد؟',['يصبح أكثر هدوءًا','يزداد نشاطه','يضحك ويلعب بشكل مبالغ فيه','يصبح سريع البكاء والانزعاج','يزداد تعلّقه بي','يقاوم كل شيء','أخرى'],true],
+    ['temperamentChallenge','ما أكثر شيء تجدين صعوبة في التعامل معه في طباع طفلك؟']
+  ]
+};
+const unsure='لا ينطبق على عمر طفلي أو لم ألاحظ بعد';
+const exclusive=value=>value===unsure||value==='لا ألاحظ ذلك';
+for(const [section,questions] of Object.entries(observations)){
+  $(section+'Questions').innerHTML=questions.map(([key,title,options,multi])=>{
+    if(!options)return `<div class="form-group"><label for="${key}">${title}</label><textarea id="${key}"></textarea></div>`;
+    return `<fieldset class="observation" id="${key}"><legend>${title}${multi?'<small>يمكنك اختيار أكثر من إجابة</small>':''}</legend>
+      ${[...options,unsure].map(option=>`<label><input type="${multi?'checkbox':'radio'}" name="${key}" value="${option}">${option}</label>`).join('')}
+      ${options.includes('أخرى')?`<div class="form-group" hidden><label for="${key}Other">اذكريها</label><input id="${key}Other" type="text"></div>`:''}
+    </fieldset>`;
+  }).join('');
+}
+function syncOther(group){
+  const other=$(group.id+'Other');
+  if(other)other.parentElement.hidden=!group.querySelector('input[value="أخرى"]:checked');
+}
+document.querySelectorAll('.observation').forEach(group=>{
+  group.onchange=({target})=>{
+    if(target.type==='checkbox'&&target.checked){
+      for(const box of group.querySelectorAll('input:checked')){
+        if(box!==target&&(exclusive(target.value)||exclusive(box.value)))box.checked=false;
+      }
+    }
+    syncOther(group);
+  };
+});
+const observationList=Object.values(observations).flat();
+function fillObservations(data){
+  for(const [key,,options,multi] of observationList){
+    if(!options){$(key).value=data[key]??'';continue;}
+    const values=multi&&Array.isArray(data[key])?data[key]:[data[key]];
+    for(const input of $(key).querySelectorAll('label input'))input.checked=values.includes(input.value);
+    if($(key+'Other'))$(key+'Other').value=data[key+'Other']??'';
+    syncOther($(key));
+  }
+}
+function collectObservations(){
+  const result={};
+  for(const [key,,options,multi] of observationList){
+    if(!options){result[key]=$(key).value.trim();continue;}
+    const values=Array.from($(key).querySelectorAll('input:checked'),el=>el.value);
+    result[key]=multi?values:values[0]||'';
+    if($(key+'Other'))result[key+'Other']=values.includes('أخرى')?$(key+'Other').value.trim():'';
+  }
+  return result;
+}
 const surveyTextFields={momName:'s_momName',phone:'s_phone',babyName:'s_babyName',birthDate:'s_birthDate',otherKidsDetail:'s_otherKids',healthDetail:'s_health',birth:'s_birth',development:'s_development',routineDetail:'s_routine',nightWakings:'s_nightWakings',napsCount:'s_napsCount',napsRoutine:'s_napsRoutine',recentEvent:'s_recentEvent',personalityDesc:'s_personalityDesc',feedCount:'s_feedCount',problems:'s_problems',tried:'s_tried',goal:'s_goal',extra:'s_extra',pregnancyIron:'s_pregnancyIron',dayCaregiverOther:'s_dayCaregiverOther',nightCaregiverOther:'s_nightCaregiverOther',dayActivities:'s_dayActivities',napEnvironment:'s_napEnvironment',nightEnvironment:'s_nightEnvironment'};
-const surveyRadioFields={otherKids:'rg_otherKids',health:'rg_health',prevConsult:'rg_prevConsult',routine:'rg_routine',sleepPlace:'rg_sleepPlace',sleepHow:'rg_sleepHow',backToSleep:'rg_backToSleep',earlyMorning:'rg_earlyMorning',personality:'rg_personality',mood:'rg_mood',pacifier:'rg_pacifier',feeding:'rg_feeding',appetite:'rg_appetite'};
+const surveyRadioFields={otherKids:'rg_otherKids',health:'rg_health',prevConsult:'rg_prevConsult',routine:'rg_routine',sleepPlace:'rg_sleepPlace',sleepHow:'rg_sleepHow',backToSleep:'rg_backToSleep',earlyMorning:'rg_earlyMorning',mood:'rg_mood',pacifier:'rg_pacifier',feeding:'rg_feeding',appetite:'rg_appetite'};
 const caregiverValues=period=>Array.from(document.querySelectorAll(`#s_${period}Caregivers input[type="checkbox"]:checked`),el=>el.value);
 function toggleCaregiverOther(period){$(`${period}CaregiverOtherGroup`).hidden=!caregiverValues(period).includes('أخرى');}
 function fillSurvey(data={}){
-  document.querySelectorAll('#surveyScreen input,#surveyScreen textarea,#surveyScreen select').forEach(el=>{if(el.type==='checkbox')el.checked=false;else el.value='';});
+  document.querySelectorAll('#surveyScreen input,#surveyScreen textarea,#surveyScreen select').forEach(el=>{if(el.type==='checkbox'||el.type==='radio')el.checked=false;else el.value='';});
+  fillObservations(data);
   document.querySelectorAll('#surveyScreen .profile-legacy-option').forEach(el=>el.remove());
   document.querySelectorAll('#surveyScreen .radio-option').forEach(el=>el.classList.remove('selected'));
   for(const id of ['otherKidsDetail','healthDetail','routineDetail','sleepPlaceOther','sleepHowOtherGroup','backToSleepOtherGroup'])if($(id))$(id).style.display='none';
@@ -1253,9 +1258,9 @@ async function startSurvey(){
   }catch{if(version===surveyLoadVersion&&user===profileUser)alert('تعذر تحميل ملف الطفل. يرجى العودة والمحاولة مجددًا قبل الحفظ.');}
   finally{if(version===surveyLoadVersion){surveyLoading=false;updateSurveyControls();}}
 }
-function renderProgress(){$('surveyProgress').innerHTML=[0,1,2,3].map(i=>`<div class="progress-dot ${i<surveySection?'done':i===surveySection?'active':''}"></div>`).join('');}
+function renderProgress(){$('surveyProgress').innerHTML=[...document.querySelectorAll('.survey-section')].map((_,i)=>`<div class="progress-dot ${i<surveySection?'done':i===surveySection?'active':''}"></div>`).join('');}
 function showSec(n){document.querySelectorAll('.survey-section').forEach((s,i)=>s.classList.toggle('active',i===n));renderProgress();const sc=$('surveyScreen');if(sc)sc.scrollTop=0;}
-function nextSection(){if(surveySection<3){surveySection++;showSec(surveySection);}}
+function nextSection(){if(surveySection<document.querySelectorAll('.survey-section').length-1){surveySection++;showSec(surveySection);}}
 function prevSection(){if(surveySection>0){surveySection--;showSec(surveySection);}}
 function selectRadio(gid,el,val){
   document.querySelectorAll(`#${gid} .radio-option`).forEach(o=>o.classList.remove('selected'));el.classList.add('selected');
@@ -1269,6 +1274,7 @@ function selectRadio(gid,el,val){
 const getR=gid=>{const s=document.querySelector(`#${gid} .radio-option.selected`);return s?s.textContent.trim():'';};
 function collectSurvey(){
   return {
+      ...collectObservations(),
       pregnancyIron:gv('s_pregnancyIron'),dayCaregivers:caregiverValues('day'),nightCaregivers:caregiverValues('night'),
       dayCaregiverOther:gv('s_dayCaregiverOther'),nightCaregiverOther:gv('s_nightCaregiverOther'),
       dayActivities:gv('s_dayActivities'),napEnvironment:gv('s_napEnvironment'),nightEnvironment:gv('s_nightEnvironment'),
@@ -1280,7 +1286,7 @@ function collectSurvey(){
       sleepHow:getR('rg_sleepHow')==='غيره'?(gv('s_sleepHowOther')||'غيره'):getR('rg_sleepHow'),
       nightWakings:gv('s_nightWakings'),backToSleep:getR('rg_backToSleep')==='غيره'?(gv('s_backToSleepOther')||'غيره'):getR('rg_backToSleep'),earlyMorning:getR('rg_earlyMorning'),
       napsCount:gv('s_napsCount'),napsRoutine:gv('s_napsRoutine'),mood:getR('rg_mood'),pacifier:getR('rg_pacifier'),
-      recentEvent:gv('s_recentEvent'),personality:getR('rg_personality'),personalityDesc:gv('s_personalityDesc'),feeding:getR('rg_feeding'),feedCount:gv('s_feedCount'),
+      recentEvent:gv('s_recentEvent'),personalityDesc:gv('s_personalityDesc'),feeding:getR('rg_feeding'),feedCount:gv('s_feedCount'),
       appetite:getR('rg_appetite'),problems:gv('s_problems'),tried:gv('s_tried'),goal:gv('s_goal'),extra:gv('s_extra')
   };
 }
@@ -1819,11 +1825,25 @@ async function viewClientFollowup(code,name){
 
 async function viewSurveyAsync(code,name){
   const s=await loadSurvey(code);if(!s){alert('لا يوجد استبيان لهذه العميلة بعد');return;}
-  const fields=[['اسم الأم',s.momName],['رقم التواصل',s.phone],['اسم الطفل',s.babyName],['تاريخ الميلاد',s.birthDate?(s.birthDate+(s.birthDate?` (${calcBabyAge(s.birthDate)})`:'')):''],['أطفال آخرون',s.otherKids],['تفاصيل',s.otherKidsDetail],['مشاكل صحية',s.health],['تفاصيل صحية',s.healthDetail],['الولادة',s.birth],['مستشارة سابقة',s.prevConsult],['التطور',s.development],['روتين ثابت',s.routine],['تفاصيل الروتين',s.routineDetail],['مكان النوم',s.sleepPlace],['كيف ينام',s.sleepHow],['بداية الروتين',s.bedtimeStart],['استغراق(د)',s.sleepOnset],['استيقاظات ليلية',s.nightWakings],['العودة للنوم',s.backToSleep],['يستيقظ باكراً',s.earlyMorning],['عدد القيلولات',s.napsCount],['انتظام القيلولات',s.napsRoutine],['مزاج اليوم',s.mood],['المصاصة',s.pacifier],['حدث مؤخراً',s.recentEvent],['طباع الطفل',s.personality],['وصف الطباع',s.personalityDesc],['نوع الرضاعة',s.feeding],['عدد الرضعات',s.feedCount],['الشهية',s.appetite],['مشاكل النوم',s.problems],['جربت قبل',s.tried],['الهدف',s.goal],['تفاصيل إضافية',s.extra]];
+  const fields=[['اسم الأم',s.momName],['رقم التواصل',s.phone],['اسم الطفل',s.babyName],['تاريخ الميلاد',s.birthDate?(s.birthDate+(s.birthDate?` (${calcBabyAge(s.birthDate)})`:'')):''],['أطفال آخرون',s.otherKids],['تفاصيل',s.otherKidsDetail],['مشاكل صحية',s.health],['تفاصيل صحية',s.healthDetail],['الولادة',s.birth],['مستشارة سابقة',s.prevConsult],['التطور',s.development],['روتين ثابت',s.routine],['تفاصيل الروتين',s.routineDetail],['مكان النوم',s.sleepPlace],['كيف ينام',s.sleepHow],['بداية الروتين',s.bedtimeStart],['استغراق(د)',s.sleepOnset],['استيقاظات ليلية',s.nightWakings],['العودة للنوم',s.backToSleep],['يستيقظ باكراً',s.earlyMorning],['عدد القيلولات',s.napsCount],['انتظام القيلولات',s.napsRoutine],['المصاصة',s.pacifier],['حدث مؤخراً',s.recentEvent],['نوع الرضاعة',s.feeding],['عدد الرضعات',s.feedCount],['الشهية',s.appetite],['مشاكل النوم',s.problems],['جربت قبل',s.tried],['الهدف',s.goal],['تفاصيل إضافية',s.extra]];
   const caregivers=values=>Array.isArray(values)?values.join('، '):'';
   fields.push(['هل عانيتِ من نقص الحديد أثناء الحمل؟',s.pregnancyIron],['من يعتني بطفلك خلال النهار؟',caregivers(s.dayCaregivers)],['مقدم رعاية نهاري آخر',s.dayCaregivers?.includes('أخرى')?s.dayCaregiverOther:''],['من يعتني بطفلك خلال الليل؟',caregivers(s.nightCaregivers)],['مقدم رعاية ليلي آخر',s.nightCaregivers?.includes('أخرى')?s.nightCaregiverOther:''],['كيف يقضي طفلك يومه عادةً؟ وما الأنشطة التي يمارسها خلال اليوم؟',s.dayActivities],['صفي لي المكان والبيئة التي ينام فيها طفلك خلال الغفوات النهارية.',s.napEnvironment],['صفي لي المكان والبيئة التي ينام فيها طفلك خلال النوم الليلي.',s.nightEnvironment]);
   const profileEscape=value=>String(value).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
-  $('tab-log').innerHTML=`<div style="padding:8px 0"><h2 style="font-size:17px;font-weight:700;color:var(--warm-brown);margin-bottom:14px">📋 ملف ${profileEscape(name)}</h2><div class="section-card">${fields.filter(f=>f[1]).map(f=>rowHTML(f[0],profileEscape(f[1]))).join('')}</div></div>`;
+  const answers=questions=>questions.map(([key,title])=>{
+    const answer=s[key];
+    const detail=Array.isArray(answer)&&answer.includes('أخرى')&&s[key+'Other'];
+    return [title,Array.isArray(answer)?answer.join('، ')+(detail?' — '+detail:''):answer];
+  });
+  function reviewCard(title,rows){
+    const content=rows.filter(([,value])=>value).map(([label,value])=>rowHTML(label,profileEscape(value))).join('');
+    return content?`<div class="section-card">${title?`<h3>${title}</h3>`:''}${content}</div>`:'';
+  }
+  $('tab-log').innerHTML=`<div class="profile-review" style="padding:8px 0">
+    <h2 style="font-size:17px;margin-bottom:14px">📋 ملف ${profileEscape(name)}</h2>
+    ${reviewCard('',fields)}
+    ${reviewCard('🍃 الحسّيات',answers(observations.sensory))}
+    ${reviewCard('🌻 طباع الطفل',[...answers(observations.temperament),['مزاج اليوم',s.mood],['وصف الطباع',s.personalityDesc],['طباع الطفل (إجابة سابقة)',s.personality]])}
+  </div>`;
   showTab('log');
 }
 

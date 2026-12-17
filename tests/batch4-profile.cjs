@@ -31,39 +31,7 @@ html = html.replace(/^import .*;\r?$/gm, '').replace('<script type="module">', '
    });
    await page.goto('http://127.0.0.1:9999/Dadasleep/');await page.waitForFunction(()=>!!window.__batch4);
    await page.evaluate(()=>{__batch4.asMother();__batch4.home();});
-   assert.deepEqual(await page.locator('#homeScreen .home-card-icon').allTextContents(),['👶🏻','🌙','📋','🍃','🌻']);
-   for(const id of ['sensoryScreen','temperamentScreen']){
-    const link=page.locator('[data-guide="'+id+'"]'), guide=page.locator('#'+id);
-    await link.click();
-    assert(await guide.isVisible());
-    assert(await guide.evaluate(el=>el.scrollWidth<=el.clientWidth));
-    if(id==='temperamentScreen'){
-     assert.equal(await guide.locator('input,textarea,select').count(),0);
-     assert.equal(await guide.locator('details').count(),4);
-     for(const item of await guide.locator('details').all()){
-      await item.locator('summary').click();
-      assert(await item.locator('p').isVisible());
-     }
-     await guide.locator('button').click();
-     assert(await link.isVisible());
-     assert.equal(await page.evaluate(()=>__fixture.writeAttempts),0);
-     continue;
-    }
-    for(const group of await guide.locator('fieldset').all()){
-     await group.locator('input').first().check();
-     const tip=await group.locator('output').textContent();
-     assert(tip);
-     await group.locator('input').last().check();
-     assert.notEqual(await group.locator('output').textContent(),tip);
-    }
-    await guide.locator('[type=reset]').click();
-    assert.equal(await guide.locator('output:not(:empty)').count(),0);
-    await guide.locator('input').first().check();
-    await guide.locator('button').first().click();
-    assert(await link.isVisible());
-    assert.equal(await guide.locator(':checked').count(),0);
-    assert.equal(await page.evaluate(()=>__fixture.writeAttempts),0);
-   }
+   assert.deepEqual(await page.locator('#homeScreen .home-card-icon').allTextContents(),['👶🏻','🌙','📋']);
    // Existing profile, including unrepresented historical fields, must survive editing.
    await page.evaluate(()=>{__fixture.docs['surveys/BATCH4']={momName:'أم قديمة',babyName:'طفل تجريبي',phone:'000',birth:'وصف الولادة',otherKids:'نعم',otherKidsDetail:'طفل آخر',health:'نعم',healthDetail:'حساسية',routine:'نعم',routineDetail:'قصة',sleepPlace:'مكان قديم مخصص',sleepHow:'حمل ثم تربيت',backToSleep:'صوت خاص',personality:'طباع محفوظة خاصة',personalityDesc:'وصف محفوظ',sleepOnset:'17',bedtimeStart:'20:00',unknownLegacy:{keep:true}};window.originalProfile=structuredClone(__fixture.docs['surveys/BATCH4']);});
    await page.evaluate(()=>__batch4.open());
@@ -71,7 +39,7 @@ html = html.replace(/^import .*;\r?$/gm, '').replace('<script type="module">', '
    assert.equal(await page.locator('#s_sleepPlaceOther').inputValue(),'مكان قديم مخصص');
    assert.equal(await page.locator('#s_backToSleepOther').inputValue(),'صوت خاص');
    assert.equal(await page.locator('#s_sleepHowOther').inputValue(),'حمل ثم تربيت');
-   assert.equal(await page.locator('#rg_personality .selected').innerText(),'طباع محفوظة خاصة');
+   assert.equal(await page.locator('#rg_personality').count(),0);
    assert.equal(await page.locator('#s_pregnancyIron').inputValue(),'');
    assert.equal(await page.locator('#surveyScreen [required]').count(),0);
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
@@ -85,13 +53,43 @@ html = html.replace(/^import .*;\r?$/gm, '').replace('<script type="module">', '
    await page.evaluate(()=>nextSection());
    for(const [id,text]of [['dayActivities','لعب وخروج\nوقصة قبل النوم'],['napEnvironment','إضاءة هادئة'],['nightEnvironment','غرفة مظلمة']])await page.locator('#s_'+id).fill(text);
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
-   await page.evaluate(()=>__batch4.save());
+   const next=()=>page.locator('.survey-section.active .btn-next').click();
+   await next();
+   assert.equal(await page.locator('#surveyProgress .progress-dot').count(),6);
+   assert.equal(await page.locator('#sensoryQuestions > *').count(),7);
+   await page.locator('#soundReaction input').first().check();
+   await page.locator('#textures input').first().check();
+   await page.locator('#textures input[type=checkbox]').last().check();
+   assert.equal(await page.locator('#textures input:checked').count(),1);
+   await page.locator('#textures input').first().check();
+   await page.locator('#textures input[value="أخرى"]').check();
+   await page.locator('#texturesOther').fill('قماش <تجربة>');
+   await page.locator('#sensoryNotes').fill('ملاحظة حسية');
+   await next();
+   assert.equal(await page.locator('#temperamentQuestions > *').count(),10);
+   await page.locator('#newPeople input').first().check();
+   await page.locator('#tiredSigns input').first().check();
+   await page.locator('#temperamentChallenge').fill('تغيير المكان');
+   await page.locator('#temperament .btn-prev').click();
+   assert.equal(await page.locator('#textures input:checked').count(),2);
+   for(const id of ['sensory','temperament','sec3','sec4']){
+    assert(await page.locator('#'+id).isVisible());
+    assert(await page.locator('#'+id).evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    await next();
+   }
+   await page.waitForSelector('#homeScreen.active');
    const saved=await page.evaluate(()=>__fixture.docs['surveys/BATCH4']);
+   assert.deepEqual(saved.textures,['ملابس أو أقمشة معيّنة','أخرى']);
+   assert.equal(saved.soundReaction,'يفزع ويبكي');
+   assert.equal(saved.newPeople,'يتفاعل معهم مباشرة');
+   assert.deepEqual(saved.tiredSigns,['يصبح أكثر هدوءًا']);
    assert.deepEqual(saved.dayCaregivers,['الأم','الأب','أخرى']);assert.deepEqual(saved.nightCaregivers,['المربية','الجد أو الجدة','أخرى']);
    assert.equal(saved.momName,'أم قديمة');assert.equal(saved.personalityDesc,'وصف محفوظ');assert.equal(saved.sleepPlace,'مكان قديم مخصص');assert.equal(saved.backToSleep,'صوت خاص');assert.equal(saved.sleepHow,'حمل ثم تربيت');assert.equal(saved.personality,'طباع محفوظة خاصة');assert.equal(saved.sleepOnset,'17');assert.deepEqual(saved.unknownLegacy,{keep:true});
    for(const [key,value]of Object.entries(await page.evaluate(()=>window.originalProfile)))assert.deepEqual(saved[key],value,'preserve '+key);
    assert.equal((await page.evaluate(()=>__fixture.writes.at(-1))).options.merge,true);
    await page.evaluate(()=>__batch4.open());
+   assert.equal(await page.locator('#texturesOther').inputValue(),'قماش <تجربة>');
+   assert.equal(await page.locator('#newPeople input:checked').count(),1);
    assert.equal(await page.locator('#s_dayCaregivers input:checked').count(),3);assert.equal(await page.locator('#s_nightCaregivers input:checked').count(),3);
    assert.equal(await page.locator('#s_dayCaregiverOther').inputValue(),'خالة <آمنة>');
    assert.equal(await page.locator('#s_pregnancyIron').inputValue(),'لا أتذكر');
@@ -100,7 +98,7 @@ html = html.replace(/^import .*;\r?$/gm, '').replace('<script type="module">', '
    await page.locator('#s_dayCaregivers input[value="أخرى"]').uncheck();assert.equal(await page.locator('#dayCaregiverOtherGroup').isVisible(),false);
    await page.locator('#s_dayCaregivers input[value="أخرى"]').check();assert.equal(await page.locator('#s_dayCaregiverOther').inputValue(),'خالة <آمنة>');
    await page.evaluate(()=>{showScreen('appScreen');return __batch4.review('BATCH4','طفل تجريبي');});
-   const review=await page.locator('#tab-log').innerText();for(const value of ['لا أتذكر','الأم، الأب، أخرى','المربية، الجد أو الجدة، أخرى','خالة <آمنة>','لعب وخروج','إضاءة هادئة','غرفة مظلمة'])assert.ok(review.includes(value),value);
+   const review=await page.locator('#tab-log').innerText();for(const value of ['قماش <تجربة>','ملاحظة حسية','تغيير المكان','يتفاعل معهم مباشرة','لا أتذكر','الأم، الأب، أخرى','المربية، الجد أو الجدة، أخرى','خالة <آمنة>','لعب وخروج','إضاءة هادئة','غرفة مظلمة'])assert.ok(review.includes(value),value);
    assert.equal(await page.locator('#tab-log آمنة').count(),0);
    // Legacy consultant review tolerates missing optional fields.
    await page.evaluate(()=>{__fixture.docs['surveys/LEGACY']={momName:'أم سابقة',babyName:'طفل سابق'};return __batch4.review('LEGACY','طفل سابق');});
