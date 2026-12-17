@@ -284,6 +284,19 @@ textarea{resize:vertical;min-height:76px;}
 .policy-text ul,.policy-text ol{padding-right:20px;margin-bottom:10px;}
 .policy-text li{font-size:14px;color:var(--warm-brown);line-height:1.85;margin-bottom:6px;}
 
+.guide-link{width:100%;border:0;font:inherit;color:inherit;text-align:right;}
+.guide{max-width:640px;margin:auto;padding:22px 16px 48px;line-height:1.7;}
+.guide header{text-align:center;padding:12px 0 22px;}
+.guide h1{font-size:26px;}
+.guide summary{cursor:pointer;font-weight:700;}
+.guide details p{margin-top:10px;color:#466349;}
+.guide details,.guide fieldset{min-width:0;border:0;background:white;border-radius:var(--radius);box-shadow:var(--shadow);padding:18px;margin-bottom:16px;}
+.guide legend{float:right;width:100%;font-weight:700;margin-bottom:10px;}
+.guide label{clear:both;display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid #eee7dc;border-radius:12px;margin-top:7px;cursor:pointer;}
+.guide label:has(:checked){background:var(--sage-pale);border-color:var(--sage);}
+.guide input{accent-color:#48684b;width:18px;height:18px;flex:none;}
+.guide output{display:block;margin-top:12px;color:#466349;}
+.guide output:empty{display:none;}
 </style>
 </head>
 <body>
@@ -766,10 +779,20 @@ textarea{resize:vertical;min-height:76px;}
       </div>
       <span style="color:var(--sage-light);font-size:22px">‹</span>
     </div>
+    <button class="home-card guide-link" data-guide="sensoryScreen">
+      <span class="home-card-icon">🍃</span>
+      <span><span class="home-card-title">الحسّيات</span><br>الصوت والضوء واللمس قبل النوم</span>
+    </button>
+    <button class="home-card guide-link" data-guide="temperamentScreen">
+      <span class="home-card-icon">🌻</span>
+      <span><span class="home-card-title">طباع الطفل</span><br>أفكار لروتين نوم يناسب طباع طفلك</span>
+    </button>
   </div>
 </div>
 
 <!-- APP (DIARY) -->
+<div class="screen" id="sensoryScreen"></div>
+<div class="screen" id="temperamentScreen"></div>
 <div id="appScreen" class="screen">
   <div class="app-header">
     <button class="header-back" onclick="goHome()">← رئيسية</button>
@@ -954,6 +977,65 @@ const deleteClient  = async(code)=>{
 // UI
 const $=id=>document.getElementById(id);
 const showScreen=id=>{document.querySelectorAll('.screen').forEach(s=>{s.classList.remove('active');s.scrollTop=0;});const el=$(id);if(el){el.classList.add('active');el.scrollTop=0;}document.documentElement.classList.toggle('landing-active',id==='landingScreen');document.documentElement.classList.toggle('login-active',id==='loginScreen');};
+const guides={
+  sensoryScreen:[
+    ['لما يسمع طفلك أصوات البيت وقت النعاس، إيش يصير؟',
+      ['يلتفت لكل صوت','جرّبي إغلاق باب الغرفة بهدوء قبل بداية الروتين.'],
+      ['يهدأ مع صوت مألوف','ردّدي له نفس الأهزوجة بصوت خافت كل ليلة.']],
+    ['كيف يتفاعل مع الإضاءة؟',
+      ['يتابع الضوء بعينه وينشغل فيه','أبعدي الشاشات عن مجال نظره وخفّفي الإضاءة بالتدريج.'],
+      ['ينزعج إذا أظلمت الغرفة فجأة','اتركي ضوءًا خافتًا أثناء القصة ثم خفّفيه بهدوء.']],
+    ['كيف يستقبل اللمس وهو نعسان؟',
+      ['يرتاح مع التربيت','جرّبي تربيتًا خفيفًا بإيقاع ثابت ما دام مرتاحًا.'],
+      ['يتململ أو يبعد يدي','اتركي له مساحة وطمئنيه بصوتك من قريب.']]
+  ],
+};
+document.querySelectorAll('.guide-link').forEach(link=>{
+  const id=link.dataset.guide;
+  const screen=$(id);
+  const title=link.querySelector('.home-card-title').textContent;
+  if(id==='temperamentScreen'){
+    screen.innerHTML=`<article class="guide">
+      <button type="button" class="store-back-btn">→ العودة إلى رحلة النوم</button>
+      <header><span class="home-card-badge">تجربة</span><h1 tabindex="-1">${title}</h1>
+      <p>افتحي الموقف الأقرب لليلتكم وجرّبي فكرة واحدة تناسب عمر طفلك.</p></header>
+      <details><summary>يصعب عليه يترك اللعب</summary>
+        <p>قبل نهاية اللعب، قولي له «آخر دور، وبعدها نلبس البيجامة». خليه يشارك في توديع اللعبة ووضعها في مكانها لبكرة.</p></details>
+      <details><summary>يزيد نشاطه آخر اليوم</summary>
+        <p>قدّمي اللعب الحركي لوقت أبكر. قبل النوم، انتقلي معه لنشاط أهدأ مثل تقليب صفحات قصة قصيرة.</p></details>
+      <details><summary>يحب يطوّل السوالف وقت النوم</summary>
+        <p>خصّصي له وقتًا يحكي لك عن يومه قبل القصة. اختمي بجملة مألوفة مثل «أحب سوالفك، وبكرة نكمّل».</p></details>
+      <details><summary>ينزعج إذا تغيّر الروتين</summary>
+        <p>لو بتنامون في مكان جديد، حافظي على خطوتين يعرفها بنفس الترتيب، مثل القصة ثم الأهزوجة المعتادة.</p></details>
+    </article>`;
+  }else{
+    screen.innerHTML=`<form class="guide" autocomplete="off">
+      <button type="button" class="store-back-btn">→ العودة إلى رحلة النوم</button>
+      <header><span class="home-card-badge">تجربة</span><h1 tabindex="-1">${title}</h1>
+      <p>اختاري الأقرب لطفلك اليوم لتظهر لك فكرة تجرّبينها. تقدرين تتخطّين أي سؤال.</p>
+      <small>للملاحظة فقط. تُمسح اختياراتك عند الرجوع.</small></header>
+      ${guides[id].map(([question,...choices],i)=>`<fieldset>
+        <legend>${question}</legend>
+        ${choices.map(([label],j)=>`<label><input type="radio" name="${id}-${i}" value="${j}">${label}</label>`).join('')}
+        <output></output></fieldset>`).join('')}
+      <button type="reset" class="store-back-btn">مسح الاختيارات</button>
+    </form>`;
+    screen.querySelectorAll('fieldset').forEach((group,i)=>{
+      group.onchange=e=>group.querySelector('output').value=guides[id][i][Number(e.target.value)+1][1];
+    });
+  }
+  const form=screen.querySelector('form');
+  link.onclick=()=>{
+    form?.reset();
+    showScreen(id);
+    screen.querySelector('h1').focus();
+  };
+  screen.querySelector('button').onclick=()=>{
+    form?.reset();
+    showScreen('homeScreen');
+    link.focus();
+  };
+});
 function goToLogin(){showScreen('loginScreen');}
 const WHATSAPP_LINK = 'https://wa.me/966559159424'; // ← غيّري الرقم هنا
 function openWhatsApp(){window.open(WHATSAPP_LINK,'_blank');}

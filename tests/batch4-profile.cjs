@@ -31,7 +31,39 @@ html = html.replace(/^import .*;\r?$/gm, '').replace('<script type="module">', '
    });
    await page.goto('http://127.0.0.1:9999/Dadasleep/');await page.waitForFunction(()=>!!window.__batch4);
    await page.evaluate(()=>{__batch4.asMother();__batch4.home();});
-   assert.deepEqual(await page.locator('#homeScreen .home-card-icon').allTextContents(),['👶🏻','🌙','📋']);
+   assert.deepEqual(await page.locator('#homeScreen .home-card-icon').allTextContents(),['👶🏻','🌙','📋','🍃','🌻']);
+   for(const id of ['sensoryScreen','temperamentScreen']){
+    const link=page.locator('[data-guide="'+id+'"]'), guide=page.locator('#'+id);
+    await link.click();
+    assert(await guide.isVisible());
+    assert(await guide.evaluate(el=>el.scrollWidth<=el.clientWidth));
+    if(id==='temperamentScreen'){
+     assert.equal(await guide.locator('input,textarea,select').count(),0);
+     assert.equal(await guide.locator('details').count(),4);
+     for(const item of await guide.locator('details').all()){
+      await item.locator('summary').click();
+      assert(await item.locator('p').isVisible());
+     }
+     await guide.locator('button').click();
+     assert(await link.isVisible());
+     assert.equal(await page.evaluate(()=>__fixture.writeAttempts),0);
+     continue;
+    }
+    for(const group of await guide.locator('fieldset').all()){
+     await group.locator('input').first().check();
+     const tip=await group.locator('output').textContent();
+     assert(tip);
+     await group.locator('input').last().check();
+     assert.notEqual(await group.locator('output').textContent(),tip);
+    }
+    await guide.locator('[type=reset]').click();
+    assert.equal(await guide.locator('output:not(:empty)').count(),0);
+    await guide.locator('input').first().check();
+    await guide.locator('button').first().click();
+    assert(await link.isVisible());
+    assert.equal(await guide.locator(':checked').count(),0);
+    assert.equal(await page.evaluate(()=>__fixture.writeAttempts),0);
+   }
    // Existing profile, including unrepresented historical fields, must survive editing.
    await page.evaluate(()=>{__fixture.docs['surveys/BATCH4']={momName:'أم قديمة',babyName:'طفل تجريبي',phone:'000',birth:'وصف الولادة',otherKids:'نعم',otherKidsDetail:'طفل آخر',health:'نعم',healthDetail:'حساسية',routine:'نعم',routineDetail:'قصة',sleepPlace:'مكان قديم مخصص',sleepHow:'حمل ثم تربيت',backToSleep:'صوت خاص',personality:'طباع محفوظة خاصة',personalityDesc:'وصف محفوظ',sleepOnset:'17',bedtimeStart:'20:00',unknownLegacy:{keep:true}};window.originalProfile=structuredClone(__fixture.docs['surveys/BATCH4']);});
    await page.evaluate(()=>__batch4.open());
