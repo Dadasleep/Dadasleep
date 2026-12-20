@@ -294,6 +294,21 @@ textarea{resize:vertical;min-height:76px;}
 .policy-text ul,.policy-text ol{padding-right:20px;margin-bottom:10px;}
 .policy-text li{font-size:14px;color:var(--warm-brown);line-height:1.85;margin-bottom:6px;}
 
+.arabic-clock{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) minmax(0,1.15fr) 32px;gap:5px;align-items:center;max-width:440px;}
+.arabic-clock select{min-width:0;padding:10px 3px;font-size:16px;}
+.arabic-clock button,.compare-btn{border:0;border-radius:10px;background:var(--sage-pale);color:#385839;cursor:pointer;font:inherit;padding:7px;}
+.compare-btn{font-size:13px;font-weight:700;}
+.sleep-note{font-size:14px;line-height:1.8;margin:12px 0 20px;}
+.sleep-title{font-size:17px;margin:10px 0;}
+.sleep-table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:14px;text-align:center;}
+.sleep-table th,.sleep-table td{padding:10px 2px;border-bottom:1px solid var(--sage-pale);}
+.sleep-table thead,.sleep-table tbody tr:first-child{background:var(--sage-pale);}
+.sleep-table small{display:block;}
+.sleep-entry .row-2{grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));}
+@media(max-width:500px){.client-card{flex-wrap:wrap}.client-card>div:first-child{min-width:100%}}
+.wake-buttons{display:flex;gap:8px;margin:8px 0;flex-wrap:wrap;}
+.wake-buttons button{font:inherit;color:inherit;border:1px solid var(--sage-light);background:white;min-width:44px;min-height:44px;border-radius:14px;cursor:pointer;}
+.wake-buttons button[aria-pressed=true]{background:#44654a;color:white;}
 </style>
 </head>
 <body>
@@ -808,6 +823,7 @@ textarea{resize:vertical;min-height:76px;}
     <div class="summary-grid" id="summaryStats"></div>
     <div id="summaryDays"></div>
   </div>
+  <div id="tab-comparison" class="tab-content"></div>
   <div id="tab-clients" class="tab-content">
     <div class="backup-banner">
       <span style="font-size:20px">💾</span>
@@ -957,7 +973,7 @@ const loadFollowup = async(code,day)=>{
 };
 const saveWeekNotes = async(code,week,data)=> await setDoc(doc(db,'weekNotes',`${code}_w${week}`),{...data,code,week,savedAt:new Date().toISOString()});
 const loadWeekNotes = async(code,week)=>{ try{const s=await getDoc(doc(db,'weekNotes',`${code}_w${week}`));return s.exists()?s.data():null;}catch{return null;}};
-const saveConsNotes = async(code,notes)=> await setDoc(doc(db,'consultantNotes',code),{notes,code,savedAt:new Date().toISOString()});
+const saveConsNotes = async(code,notes)=> await setDoc(doc(db,'consultantNotes',code),{notes,code,savedAt:new Date().toISOString()},{merge:true});
 const loadConsNotes = async(code)=>{ try{const s=await getDoc(doc(db,'consultantNotes',code));return s.exists()?s.data().notes:'';}catch{return '';}};
 const getClients    = async()=>{ try{const s=await getDocs(collection(db,'clients'));return s.docs.map(d=>d.data());}catch{return[];}};
 const saveClient    = async(code,data)=> await setDoc(doc(db,'clients',code),data);
@@ -985,7 +1001,7 @@ const gv=id=>$(id)?.value||'';
 const rowHTML=(k,v)=>v?`<div class="summary-row"><span class="summary-key">${k}</span><span class="summary-val">${v}</span></div>`:'';
 // تحويل الوقت لصيغة 12 ساعة عربية
 function formatTime12(t){
-  if(!t||!t.includes(':'))return t||'-';
+  if(clockMinutes(t)==null)return '—';
   const parts=t.split(':');
   let h=parseInt(parts[0]),m=parseInt(parts[1]);
   const period=h<12?'صباحًا':'مساءً';
@@ -994,9 +1010,7 @@ function formatTime12(t){
   return`${h}:${String(m).padStart(2,'0')} ${period}`;
 }
 
-const minsToH=m=>{if(!m||m<=0)return'-';const h=Math.floor(m/60),r=m%60;return r>0?`${h}س ${r}د`:`${h}س`;};
-const toMins=t=>{if(!t)return 0;const p=t.split(':');return parseInt(p[0])*60+parseInt(p[1]);};
-const nightMins=(bed,wake)=>{if(!bed||!wake)return 0;const d=toMins(wake)-toMins(bed);return d<=0?d+1440:d;};
+
 
 // حساب عمر الطفل
 function calcBabyAge(birthDate){
@@ -1104,6 +1118,11 @@ async function loginConsultant(){
   }
 }
 async function logout(){
+  $('tab-comparison').replaceChildren();
+  $('clientsList').replaceChildren();
+  $('consultantNavTab').style.display='none';
+  $('addClientTab').style.display='none';
+  $('tab-comparison').request=null;
   try{ await signOut(auth); }catch(e){ console.error('❌ logout:',e); }
   user=null;viewingClient=null;currentDay=1;fuWeek=1;fuDay=1;
   $('motherName').value='';$('motherCode').value='';
@@ -1132,7 +1151,8 @@ onAuthStateChanged(auth, async (fbUser)=>{
       return;
     }
     const data=snap.data();
-    user={name:data?.name||'',code,isConsultant:false};
+    user={name:data?.name||'',code,days:Number(data?.days)||5,isConsultant:false};
+    viewingClient=null;
     currentDay=1;
     showHome();
   }catch(e){
@@ -1339,8 +1359,7 @@ async function goToFollowup(){
   const notes=await loadConsNotes(code);
   if($('consultantNotes'))$('consultantNotes').value=notes||'';
   // الانتقال ليوم 1 أسبوع 1
-  showFollowupTab('week1');
-  await fuSelectDay(1,1,1);
+  await showFollowupTab('week1');
 }
 
 function buildFuDaySelector(week){
@@ -1373,9 +1392,9 @@ async function fuSelectDay(week,dayInWeek,globalDay,btn){
     logEl.innerHTML=buildLogHTML('followup');
     const code=viewingClient?.code||user?.code;
     console.log(`🔵 [fuSelectDay] يحمّل من Firestore: collection=followup | document=${code}_fu${globalDay}`);
-    const d=(await loadFollowup(code,globalDay))||{};
-    console.log(`🔵 [fuSelectDay] البيانات المحمّلة:`, Object.keys(d).length > 0 ? d : 'فارغ');
-    loadFormData(d,logEl);
+    logEl.dataset.day=globalDay;
+    await loadSleepEntry(logEl,code,globalDay,true);
+
   } else {
     console.warn(`⚠️ [fuSelectDay] fuLogW${week} غير موجود في DOM!`);
   }
@@ -1393,9 +1412,9 @@ async function fuSelectWeekNotes(week,btn){
   if(isConsultant){
     logEl.innerHTML=`<div class="week-notes-form">
       <div class="week-notes-title">📝 ملاحظات المستشارة — بعد الأسبوع ${week}</div>
-      <div class="form-group"><label>ملاحظات وتقييم الأسبوع</label><textarea id="wn${week}Notes" placeholder="اكتبي ملاحظاتك وتقييمك لهذا الأسبوع..." style="min-height:100px">${data.notes||''}</textarea></div>
-      <div class="form-group"><label>خطة الأسبوع القادم</label><textarea id="wn${week}Plan" placeholder="خطة الأسبوع القادم..." style="min-height:80px">${data.plan||''}</textarea></div>
-      <div class="form-group"><label>توصيات وتعليمات إضافية</label><textarea id="wn${week}Tips" placeholder="توصيات أو تعليمات..." style="min-height:70px">${data.tips||''}</textarea></div>
+      <div class="form-group"><label>ملاحظات وتقييم الأسبوع</label><textarea id="wn${week}Notes" placeholder="اكتبي ملاحظاتك وتقييمك لهذا الأسبوع..." style="min-height:100px">${safeText(data.notes||'')}</textarea></div>
+      <div class="form-group"><label>خطة الأسبوع القادم</label><textarea id="wn${week}Plan" placeholder="خطة الأسبوع القادم..." style="min-height:80px">${safeText(data.plan||'')}</textarea></div>
+      <div class="form-group"><label>توصيات وتعليمات إضافية</label><textarea id="wn${week}Tips" placeholder="توصيات أو تعليمات..." style="min-height:70px">${safeText(data.tips||'')}</textarea></div>
       <button class="btn-primary" onclick="saveWeekNotesForm(${week})">💾 حفظ الملاحظات</button>
       <div id="wn${week}Saved" class="alert alert-success" style="display:none;margin-top:8px">✅ تم الحفظ</div>
     </div>`;
@@ -1404,15 +1423,16 @@ async function fuSelectWeekNotes(week,btn){
     logEl.innerHTML=`<div class="week-notes-form">
       <div class="week-notes-title">📝 ملاحظات المستشارة — بعد الأسبوع ${week}</div>
       ${hasContent?`
-        ${data.notes?`<div class="form-group"><label>ملاحظات وتقييم الأسبوع</label><div class="week-notes-readonly">${data.notes}</div></div>`:''}
-        ${data.plan?`<div class="form-group"><label>خطة الأسبوع القادم</label><div class="week-notes-readonly">${data.plan}</div></div>`:''}
-        ${data.tips?`<div class="form-group"><label>توصيات وتعليمات</label><div class="week-notes-readonly">${data.tips}</div></div>`:''}
+        ${data.notes?`<div class="form-group"><label>ملاحظات وتقييم الأسبوع</label><div class="week-notes-readonly">${safeText(data.notes)}</div></div>`:''}
+        ${data.plan?`<div class="form-group"><label>خطة الأسبوع القادم</label><div class="week-notes-readonly">${safeText(data.plan)}</div></div>`:''}
+        ${data.tips?`<div class="form-group"><label>توصيات وتعليمات</label><div class="week-notes-readonly">${safeText(data.tips)}</div></div>`:''}
       `:'<div style="color:var(--soft-brown);text-align:center;padding:24px">لا توجد ملاحظات بعد من المستشارة</div>'}
     </div>`;
   }
 }
 
 async function saveWeekNotesForm(week){
+  if(!user?.isConsultant)return;
   const code=viewingClient?.code||user?.code;if(!code)return;
   const notes=document.getElementById(`wn${week}Notes`)?.value||'';
   const plan=document.getElementById(`wn${week}Plan`)?.value||'';
@@ -1432,7 +1452,7 @@ function buildFollowupScreen(){
     tabsHTML+=`<button class="nav-tab" onclick="showFollowupTab('week${w}')">📊 أسبوع ${w}</button>`;
   }
   tabsHTML+=`<button class="nav-tab" onclick="showFollowupTab('notes')">💬 ملاحظات</button>`;
-  tabsHTML+=`<button class="nav-tab" onclick="showFollowupTab('fusummary')">📈 ملخص</button>`;
+  if(isConsultant)tabsHTML+=`<button class="nav-tab" onclick="showFollowupTab('fusummary')">📈 ملخص</button>`;
   if(navTabs) navTabs.innerHTML=tabsHTML;
   const followupScreen=$('followupScreen');
   followupScreen.querySelectorAll('.tab-content').forEach(el=>el.remove());
@@ -1461,6 +1481,11 @@ function buildFollowupScreen(){
       <button class="btn-primary" onclick="saveConsultantNotes()">💾 حفظ الملاحظات</button>
     </div>
     <div id="consultantNotesSaved" class="alert alert-success" style="display:none">✅ تم حفظ الملاحظات</div>`;
+  if(!isConsultant){
+    notesDiv.querySelector('textarea').readOnly=true;
+    notesDiv.querySelector('textarea').placeholder='لا توجد ملاحظات بعد';
+    notesDiv.querySelector('button').remove();
+  }
   followupScreen.appendChild(notesDiv);
   // زر إضافة الأسبوع في كل تبويب أسبوع — للمستشارة فقط
   if(isConsultant){
@@ -1474,6 +1499,7 @@ function buildFollowupScreen(){
       }
     }
   }
+  if(!isConsultant)return;
   const summaryDiv=document.createElement('div');
   summaryDiv.id='fu-fusummary';
   summaryDiv.className='tab-content';
@@ -1500,12 +1526,12 @@ async function addFollowupWeek(){
   for(let w=1;w<=currentFollowupWeeks;w++) buildFuDaySelector(w);
   const notes=await loadConsNotes(code);
   if($('consultantNotes'))$('consultantNotes').value=notes||'';
-  showFollowupTab(`week${currentFollowupWeeks}`);
-  await fuSelectDay(currentFollowupWeeks,1,(currentFollowupWeeks-1)*7+1);
+  await showFollowupTab(`week${currentFollowupWeeks}`);
 }
 
 // تبديل تبويبات المتابعة — لا تبني الـ form
 function showFollowupTab(tabId){
+  if(tabId==='fusummary'&&!user?.isConsultant)return;
   document.querySelectorAll('#followupScreen .tab-content').forEach(t=>t.classList.remove('active'));
   $(`fu-${tabId}`)?.classList.add('active');
   document.querySelectorAll('#followupNavTabs .nav-tab').forEach(t=>{
@@ -1520,38 +1546,151 @@ function showFollowupTab(tabId){
       t.classList.add('active');
     }
   });
-  if(tabId==='fusummary') renderFollowupSummary();
+  if(tabId.startsWith('week')){
+    fuWeek=Number(tabId.slice(4));
+    const log=$('fuLogW'+fuWeek);
+    fuDay=Number(log?.dataset.day)||null;
+    if(log&&!log.children.length) return fuSelectDay(fuWeek,1,7*(fuWeek-1)+1);
+  }
+  if(tabId==='fusummary') return renderFollowupSummary();
 }
 
 async function saveConsultantNotes(){
+  if(!user?.isConsultant)return;
   const code=viewingClient?.code||user?.code;
   await saveConsNotes(code,gv('consultantNotes'));
   $('consultantNotesSaved').style.display='block';
   setTimeout(()=>$('consultantNotesSaved').style.display='none',3000);
 }
 
-async function renderFollowupSummary(){
-  const code=viewingClient?.code||user?.code;
-  const totalDays=currentFollowupWeeks*7;
-  let tNapM=0,tWake=0,tNightM=0,logged=0;const all={};
-  for(let d=1;d<=totalDays;d++) all[d]=await loadFollowup(code,d);
-  const dHtml=[];
-  for(let day=1;day<=totalDays;day++){
-    const d=all[day];if(!d)continue;logged++;
-    const nm=calcNapTotal(d);tNapM+=nm;
-    tWake+=parseInt(d.nightWakings)||0;
-    const nw=all[day+1]?.wakeTime||null,ni=nightMins(d.bedtime,nw);if(ni>0)tNightM+=ni;
-    const nc=[d.nap1Start,d.nap2Start,d.nap3Start].filter(Boolean).length;
-    dHtml.push(buildDaySummaryCard(day,d,nm,nc,ni,all[day+1]?.wakeTime,`أسبوع ${Math.ceil(day/7)}`));
-  }
-  const avgW=logged?(tWake/logged).toFixed(1):'-',avgN=logged?Math.round(tNapM/logged):0;
-  const nDays=Object.keys(all).filter(d=>all[d]?.bedtime&&all[parseInt(d)+1]?.wakeTime).length;
-  const avgNi=nDays?Math.round(tNightM/nDays):0;
-  const ss=$('fuSummaryStats'),sd=$('fuSummaryDays');
-  if(ss)ss.innerHTML=statCards(logged,totalDays,avgW,avgN,avgNi);
-  if(sd)sd.innerHTML=dHtml.join('')||emptyState();
+function safeText(value){
+  const node=document.createElement('span');
+  node.textContent=String(value??'');
+  return node.innerHTML;
 }
+const clockMinutes=t=>/^([01]\d|2[0-3]):[0-5]\d$/.test(t)?Number(t.slice(0,2))*60+Number(t.slice(3)):null;
+const minutesText=m=>m==null?'—':m<60?m+' د':Math.floor(m/60)+' س'+(m%60?' '+m%60+' د':'');
+const numberOrNull=v=>/^\d+$/.test(v)&&Number.isSafeInteger(+v)?+v:null;
 
+function napInfo(d){
+  const durations=[],ranges=[];
+  let invalid=false;
+  for(const n of [1,2,3]){
+    const key='nap'+n,start=d[key+'Start'],end=d[key+'End'];
+    if(!start&&!end){
+      const legacy=numberOrNull(d[key+'Duration']);
+      durations.push(legacy>0&&legacy<1440?legacy:null);
+      continue;
+    }
+    const a=clockMinutes(start),b=clockMinutes(end);
+    if(a==null||b==null||b<=a){invalid=true;durations.push(null);continue;}
+    if(ranges.some(([x,y])=>a<y&&b>x))invalid=true;
+    ranges.push([a,b]);
+    durations.push(b-a);
+  }
+  const complete=durations.filter(Number.isFinite);
+  const sum=complete.reduce((a,b)=>a+b,0);
+  invalid ||= sum>=1440||!!(d.noNaps&&sum);
+  return {durations,invalid,total:invalid?null:sum||(d.noNaps?0:null)};
+}
+function sleepDay(d,next){
+  const naps=napInfo(d);
+  const wake=d.nextMorning||next?.wakeTime;
+  const a=clockMinutes(d.bedtime),b=clockMinutes(wake);
+  const conflict=!!(d.nextMorning&&next?.wakeTime&&d.nextMorning!==next.wakeTime);
+  const span=conflict||a==null||b==null||a===b?null:(b-a+1440)%1440;
+  const wakes=numberOrNull(d.nightWakings);
+  const awake=numberOrNull(d.awakeMinutes)??(wakes===0?0:null);
+  const net=span!=null&&awake!=null&&awake<span&&!(wakes===0&&awake>0)?span-awake:null;
+  const pair=(x,y)=>x!=null&&y!=null&&x+y<=1440?x+y:null;
+  return {naps,day:naps.total,wake,span,net,wakes,total:pair(naps.total,net),conflict};
+}
+const metrics=[
+  ['day','نوم النهار'],['span','فترة الليل مع الاستيقاظات'],
+  ['net','صافي نوم الليل'],['total','مجموع النوم الصافي'],
+  ['wakes','مرات الاستيقاظ الليلي'],['nap','مدة القيلولة الواحدة']
+];
+function averages(rows){
+  return Object.fromEntries(metrics.map(([key])=>{
+    const values=(key==='nap'?rows.flatMap(r=>r.naps.invalid?[]:r.naps.durations):rows.map(r=>r[key])).filter(Number.isFinite);
+    return [key,{count:values.length,mean:values.length?values.reduce((a,b)=>a+b,0)/values.length:null}];
+  }));
+}
+function metricText(k,v){
+  return v==null?'—':k==='wakes'?v.toFixed(1):minutesText(Math.round(v));
+}
+function changes(k,v,base){
+  if(v==null||base==null)return '—';
+  const diff=k==='wakes'?Math.round((v-base)*10)/10:Math.round(v)-Math.round(base);
+  return !diff?'ثابت':(diff>0?'زاد ':'قلّ ')+metricText(k,Math.abs(diff));
+}
+const statsNote='<p class="sleep-note">كل متوسط مبني على السجلات المكتملة لهذا المؤشر فقط. الرقم بين قوسين هو عدد الأيام أو الليالي أو القيلولات. يُحسب الصافي بعد خصم دقائق اليقظة، ويشمل المجموع الأيام التي اكتمل فيها النهار والليل معًا. تُنسب الليلة إلى يوم بدء النوم.</p>';
+function statsGrid(rows){
+  const stats=averages(rows);
+  return metrics.map(([k,label])=>`<div class="stat-card"><div class="stat-label">متوسط ${label} (${stats[k].count})</div><div class="stat-value">${metricText(k,stats[k].mean)}</div></div>`).join('');
+}
+async function readSleep(code,count,follow){
+  return Promise.all(Array.from({length:count},async(_,i)=>{
+    const snap=await getDoc(doc(db,follow?'followup':'sleepData',code+(follow?'_fu':'_day')+(i+1)));
+    return snap.exists()?snap.data():null;
+  }));
+}
+function periods(data,follow){
+  const rows=data.map((d,i)=>sleepDay(d||{},data[i+1]));
+  if(!follow)return [{title:'مفكرة النوم',rows}];
+  return Array.from({length:Math.ceil(rows.length/7)},(_,i)=>({title:'الأسبوع '+(i+1),rows:rows.slice(i*7,i*7+7)}));
+}
+async function renderSleep(code,count,follow){
+  if(follow&&!user?.isConsultant)return;
+  const stats=$(follow?'fuSummaryStats':'summaryStats'),days=$(follow?'fuSummaryDays':'summaryDays');
+  if(!stats||!days)return;
+  const ticket=Symbol(),session=user;
+  stats.request=ticket;
+  stats.textContent='جاري التحميل…';days.textContent='';
+  if(!code){stats.textContent='اختاري عميلة أولًا';return;}
+  try{
+    const data=await readSleep(code,count,follow);
+    if(stats.request!==ticket||session!==user||code!==(viewingClient?.code||user?.code))return;
+    const groups=periods(data,follow);
+    stats.innerHTML=(follow?'<h3 class="sleep-title" style="grid-column:1/-1">جميع أسابيع المتابعة</h3>':'')+statsGrid(groups.flatMap(g=>g.rows));
+    days.innerHTML=statsNote+groups.map(({title,rows},i)=>{
+      const cards=rows.map((r,j)=>{
+        const index=i*7+j,d=data[index];
+        return d?buildDaySummaryCard(index+1,d,r):'';
+      }).join('');
+      return (follow?`<h3 class="sleep-title">${title}</h3><div class="summary-grid">${statsGrid(rows)}</div>`:'')+(cards||emptyState());
+    }).join('');
+  }catch{if(stats.request===ticket)stats.textContent='تعذّر تحميل الملخص. أعيدي فتحه للمحاولة.';}
+}
+function renderSummary(code){return renderSleep(code||viewingClient?.code||user?.code,Number(viewingClient?.days||user?.days||5),false);}
+function renderFollowupSummary(){return renderSleep(viewingClient?.code||user?.code,currentFollowupWeeks*7,true);}
+function comparisonHTML(groups){
+  const results=groups.map(g=>averages(g.rows));
+  const overview=`<section class="section-card" style="overflow-x:auto"><h3 class="sleep-title">مقارنة المتوسطات</h3>
+    <table class="sleep-table" style="min-width:${(groups.length+1)*92}px"><thead><tr><th>المؤشر</th>${groups.map(g=>`<th>${g.title}</th>`).join('')}</tr></thead>
+    <tbody>${metrics.map(([key,label])=>`<tr><th>${label}</th>${results.map(r=>`<td>${metricText(key,r[key].mean)} <small>(${r[key].count})</small></td>`).join('')}</tr>`).join('')}</tbody></table></section>`;
+  return statsNote+overview+metrics.map(([k,label])=>`<details class="section-card"><summary class="sleep-title">التغيّر في ${label}</summary>
+    <table class="sleep-table"><thead><tr><th>الفترة</th><th>المتوسط</th><th>عن المفكرة</th><th>عن السابق</th></tr></thead>
+    <tbody>${groups.map((g,i)=>{
+      const {mean,count}=results[i][k];
+      return `<tr><th>${g.title}</th><td>${metricText(k,mean)} <small>(${count})</small></td><td>${i?changes(k,mean,results[0][k].mean):'—'}</td><td>${i>1?changes(k,mean,results[i-1][k].mean):'—'}</td></tr>`;
+    }).join('')}</tbody></table></details>`).join('');
+}
+async function compareSleep(client){
+  if(!user?.isConsultant)return;
+  const session=user,panel=$('tab-comparison'),ticket=Symbol();
+  panel.request=ticket;
+  panel.innerHTML='<button class="store-back-btn" onclick="showTab(\'clients\')">→ العملاء</button><h2 class="sleep-title"></h2><div>جاري تحميل النتائج…</div>';
+  panel.querySelector('h2').textContent='مقارنة النوم · '+(client.childName||client.name);
+  const body=panel.lastElementChild;
+  await showTab('comparison');
+  try{
+    const [diary,follow]=await Promise.all([readSleep(client.code,Number(client.days||5),false),readSleep(client.code,7*(client.followupWeeks||2),true)]);
+    if(session!==user||!user?.isConsultant||panel.request!==ticket)return;
+    const groups=[...periods(diary,false),...periods(follow,true)];
+    body.innerHTML=comparisonHTML(groups);
+  }catch{body.textContent='تعذّر تحميل المقارنة. ارجعي للعملاء وحاولي مجددًا.';}
+}
 
 // LOG HTML
 function napBlock(n,prefix=''){
@@ -1563,13 +1702,13 @@ function napBlock(n,prefix=''){
     <div class="nap-timer-wrap">
       <div class="nap-timer-title">مؤقت النوم</div>
       <div class="nap-timer-row">
-        <button type="button" class="timer-btn timer-start" onclick="startNapTimer(${n},'${prefix}')">😴 بدأ النوم</button>
-        <button type="button" class="timer-btn timer-stop" onclick="stopNapTimer(${n},'${prefix}')">⏰ صحى</button>
+        <button type="button" class="timer-btn timer-start" onclick="startNapTimer(${n},'${prefix}',this)">😴 بدأ النوم</button>
+        <button type="button" class="timer-btn timer-stop" onclick="stopNapTimer(${n},'${prefix}',this)">⏰ صحى</button>
       </div>
       <div class="timer-result" id="timer${pid}Result"></div>
     </div>
-    <div class="form-group"><label>وقت النوم</label><input type="time" id="nap${pid}Start" onchange="calcNapDuration(${n},'${prefix}')"></div>
-    <div class="form-group"><label>وقت الاستيقاظ</label><input type="time" id="nap${pid}End" onchange="calcNapDuration(${n},'${prefix}')"></div>
+    <div class="form-group"><label>وقت النوم</label>${timePicker(`nap${pid}Start`,'وقت النوم')}</div>
+    <div class="form-group"><label>وقت الاستيقاظ</label>${timePicker(`nap${pid}End`,'وقت الاستيقاظ')}</div>
     <div class="nap-duration-display" id="nap${pid}DurationDisplay"></div>
     <input type="hidden" id="nap${pid}Duration">
     <div class="form-group" style="margin-bottom:0;margin-top:8px"><label>كم استغرق حتى نام طفلك؟ (بالدقائق)</label><input type="number" id="nap${pid}Onset" placeholder="مثال: 10" min="0" max="120"></div>
@@ -1583,25 +1722,27 @@ function napBlock(n,prefix=''){
 }
 
 function selectNapMood(pid,val,btn){
-  document.querySelectorAll(`#nap${pid}MoodWrap .mood-chip`).forEach(b=>b.classList.remove('active'));
+  btn.closest('.nap-item').querySelectorAll(`#nap${pid}MoodWrap .mood-chip`).forEach(b=>b.classList.remove('active'));
   btn.classList.add('active');
-  const hid=document.getElementById(`nap${pid}Mood`);
+  const hid=btn.closest(".nap-item").querySelector(`#nap${pid}Mood`);
   if(hid)hid.value=val;
 }
 
 function buildLogHTML(mode){
-  return `<div class="day-selector" id="daySelector"></div>
+  return `<div class="sleep-entry">${mode==='diary'?'<div class="day-selector" id="daySelector"></div>':''}
   <div class="section-card"><div class="section-title">☀️ وقت الاستيقاظ الصباحي</div>
-    <div class="form-group"><label>وقت الاستيقاظ</label><input type="time" id="wakeTime"></div>
+    <div class="form-group"><label>وقت الاستيقاظ</label>${timePicker(`wakeTime`,'وقت الاستيقاظ')}</div>
   </div>
-  <div class="section-card"><div class="section-title">😴 القيلولات</div>${napBlock(1)}${napBlock(2)}${napBlock(3)}</div>
+  <div class="section-card"><div class="section-title">😴 القيلولات</div>
+    <label><input type="checkbox" id="noNaps"> لم ينم طفلي أي قيلولة اليوم</label>${napBlock(1)}${napBlock(2)}${napBlock(3)}</div>
   <div class="section-card"><div class="section-title">🌙 نوم الليل</div>
     <div class="row-2">
-      <div class="form-group"><label>بداية الروتين</label><input type="time" id="routineStart"></div>
-      <div class="form-group"><label>وقت النوم الفعلي</label><input type="time" id="bedtime"></div>
+      <div class="form-group"><label>بداية الروتين</label>${timePicker(`routineStart`,'بداية الروتين')}</div>
+      <div class="form-group"><label>وقت النوم الفعلي</label>${timePicker(`bedtime`,'وقت النوم الفعلي')}</div>
     </div>
+    <div class="form-group"><label>الاستيقاظ النهائي صباح اليوم التالي</label>${timePicker('nextMorning','صباح اليوم التالي')}<small>يكفي تسجيله في اليوم التالي، أو هنا إذا كانت آخر ليلة.</small></div>
     <div class="form-group"><label>مكان النوم</label>
-      <select id="sleepLocation" onchange="toggleOtherLocation()">
+      <select id="sleepLocation" onchange="toggleOtherLocation(this)">
         <option value="">اختاري...</option>
         <option>سرير الطفل</option><option>سرير الأهل</option>
         <option>أثناء الرضاعة</option><option>على الصدر</option><option>غير ذلك</option>
@@ -1611,29 +1752,82 @@ function buildLogHTML(mode){
     <div class="form-group"><label>كم استغرق حتى نام طفلك؟ (بالدقائق)</label><input type="number" id="sleepDuration" placeholder="مثال: 20" min="0" max="180"></div>
   </div>
   <div class="section-card"><div class="section-title">🌜 الاستيقاظ الليلي</div>
-    <div class="form-group"><label>عدد مرات الاستيقاظ</label><input type="number" id="nightWakings" placeholder="مثال: 3" min="0" max="20"></div>
-    <div class="form-group"><label>أوقات الاستيقاظ</label><input type="text" id="wakingTimes" placeholder="مثال: 12:00، 2:30، 4:00"></div>
+    <div class="form-group"><label>كم مرة صحا طفلك خلال الليل؟</label>
+      <small>يكفي العدد حتى لو ما تذكّرتِ الأوقات. اختاري صفر إذا نام بدون استيقاظ، أو اتركيه فارغًا إذا ما تتذكرين.</small>
+      <div class="wake-buttons">${[0,1,2,3,4,5,6].map(n=>`<button type="button" aria-pressed="false" onclick="chooseWakes(this)">${n}</button>`).join('')}</div>
+      <input type="number" id="nightWakings" aria-label="عدد الاستيقاظات" inputmode="numeric" placeholder="أو اكتبي العدد هنا" min="0" oninput="markWakes(this)"></div>
+    <div class="form-group"><label>كم دقيقة بقي طفلك صاحي خلال الليل بالمجموع؟ (اختياري)</label><input type="number" min="0" max="1439" id="awakeMinutes" placeholder="مثال: 30"><small>اجمعي مدة كل الاستيقاظات. إذا ما تعرفين المدة اتركيها فارغة.</small></div>
+    <div class="form-group"><label>أوقات الاستيقاظ (اختياري)</label><input type="text" id="wakingTimes" placeholder="مثال: ١٢ صباحًا، ٢:٣٠ صباحًا"></div>
     <div class="form-group"><label>ماذا حدث عند كل استيقاظ؟</label><textarea id="wakingDetails" placeholder="اشرحي..."></textarea></div>
   </div>
   <div class="section-card"><div class="section-title">📝 ملاحظات إضافية</div>
     <div class="form-group"><textarea id="extraNotes" placeholder="مثال: كان متعباً، خرج للنزهة..."></textarea></div>
   </div>
-  <div style="padding:8px 0 24px"><button class="btn-primary" onclick="${mode==='followup'?'saveFuDay()':'saveDay()'}">💾 حفظ اليوم</button></div>`;
+  <div style="padding:8px 0 24px"><button class="btn-primary" onclick="${mode==='followup'?'saveFuDay()':'saveDay()'}">💾 حفظ اليوم</button></div></div>`;
 }
 
 // NAP CALC
-function calcNapDuration(n,prefix=''){
-  const pid=prefix+n;
-  const s=$(`nap${pid}Start`)?.value,e=$(`nap${pid}End`)?.value;
-  const disp=$(`nap${pid}DurationDisplay`),hid=$(`nap${pid}Duration`);
-  if(!s||!e||!disp||!hid)return;
-  const mins=toMins(e)-toMins(s);
-  if(mins<=0){disp.textContent='';disp.classList.remove('visible');hid.value='';return;}
-  hid.value=mins;disp.textContent=`⏱ المدة: ${mins} دقيقة`;disp.classList.add('visible');
+const padClock=n=>String(n).padStart(2,'0');
+function timePicker(id,label){
+  const options=(n,offset)=>Array.from({length:n},(_,i)=>`<option>${padClock(i+offset)}</option>`).join('');
+  return `<div class="arabic-clock" dir="ltr" role="group" aria-label="${label}" onchange="changeClock(this)">
+    <input type="hidden" id="${id}">
+    <select aria-label="${label}، الساعة"><option value="">ساعة</option>${options(12,1)}</select> :
+    <select aria-label="${label}، الدقيقة"><option value="">دقيقة</option>${options(60,0)}</select>
+    <select dir="rtl" aria-label="${label}، الفترة"><option value="">الفترة</option><option value="am">صباحًا</option><option value="pm">مساءً</option></select>
+    <button type="button" aria-label="مسح ${label}" onclick="resetClock(this.parentElement)">×</button></div>`;
 }
-function toggleOtherLocation(){const v=$('sleepLocation')?.value;const g=$('otherLocationGroup');if(g)g.style.display=v==='غير ذلك'?'block':'none';}
+function setClock(el,value){
+  const m=clockMinutes(value);
+  const [h,min,p]=el.parentElement.querySelectorAll('select');
+  el.value=m==null?'':value;
+  h.value=m==null?'':padClock(Math.floor(m/60)%12||12);
+  min.value=m==null?'':padClock(m%60);
+  p.value=m==null?'':m>=720?'pm':'am';
+}
+function changeClock(box){
+  const [h,m,p]=[...box.querySelectorAll('select')].map(el=>el.value);
+  const el=box.querySelector('input');
+  el.value=h&&m&&p?padClock(+h%12+(p==='pm'?12:0))+':'+m:'';
+  const match=el.id.match(/^nap(\d)/);
+  if(match)calcNapDuration(match[1],'',box.closest('.sleep-entry'));
+}
+function resetClock(box){setClock(box.querySelector('input'),'');changeClock(box);}
+function calcNapDuration(n,prefix='',root=$('tab-log')){
+  const find=s=>root.querySelector('#nap'+prefix+n+s);
+  const start=clockMinutes(find('Start').value),end=clockMinutes(find('End').value);
+  const display=find('DurationDisplay'),field=find('Duration');
+  field.value=start!=null&&end!=null&&end>start?end-start:'';
+  display.textContent=field.value?'المدة '+minutesText(+field.value):start!=null&&end!=null?'راجعي وقت الاستيقاظ والفترة':'';
+  display.classList.toggle('visible',!!display.textContent);
+}
+function markWakes(input){
+  input.parentElement.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(input.value===b.textContent)));
+}
+function chooseWakes(button){
+  const input=button.closest('.form-group').querySelector('input');
+  input.value=button.textContent;
+  markWakes(input);
+}
+function validSleep(root){
+  for(const box of root.querySelectorAll('.arabic-clock')){
+    if(!box.querySelector('input').value&&[...box.querySelectorAll('select')].some(el=>el.value)){
+      alert('أكملي الساعة والدقيقة والفترة أو امسحي الوقت.');box.querySelector('select').focus();return false;
+    }
+  }
+  const d=getFormData(root);
+  if(napInfo(d).invalid){alert('راجعي أوقات القيلولات، واكتمالها وعدم تداخلها، وخيار عدم وجود قيلولات.');return false;}
+  const r=sleepDay(d);
+  if(d.nextMorning&&d.bedtime===d.nextMorning){alert('وقت النوم والاستيقاظ متطابقان. راجعي الفترة.');return false;}
+  if([d.awakeMinutes,d.nightWakings].some(v=>v!==''&&numberOrNull(v)==null)||+d.awakeMinutes>=1440||
+     (r.wakes===0&&+d.awakeMinutes>0)||(r.span!=null&&+d.awakeMinutes>=r.span)){
+    alert('راجعي عدد الاستيقاظات ومجموع دقائق اليقظة.');return false;
+  }
+  return true;
+}
 
-const calcNapTotal=d=>(parseInt(d.nap1Duration)||0)+(parseInt(d.nap2Duration)||0)+(parseInt(d.nap3Duration)||0);
+function toggleOtherLocation(el){el.closest('.sleep-entry').querySelector('#otherLocationGroup').style.display=el.value==='غير ذلك'?'block':'none';}
+
 
 // DAY SELECTOR (DIARY)
 function buildDaySelector(code){
@@ -1648,25 +1842,48 @@ async function switchDay(day,code){currentDay=day;document.querySelectorAll('#da
 
 async function loadDayForm(day,code){
   const c=code||viewingClient?.code||user?.code;
-  const d=(await loadData(c,day))||{};
-  loadFormData(d);
+  await loadSleepEntry($('tab-log'),c,day,false);
+}
+async function loadSleepEntry(root,code,day,follow){
+  const entry=root.querySelector('.sleep-entry'),ticket=Symbol();
+  if(!entry)return;
+  entry.request=ticket;
+  entry.ready=false;
+  const block=busy=>entry.querySelectorAll('.section-card,.btn-primary').forEach(el=>el.inert=busy);
+  block(true);
+  loadFormData({},entry);
+  try{
+    const snapshot=await getDoc(doc(db,follow?'followup':'sleepData',code+(follow?'_fu':'_day')+day));
+    if(!entry.isConnected||entry.request!==ticket)return;
+    loadFormData(snapshot.exists()?snapshot.data():{},entry);
+    entry.ready=true;
+    entry.record=[code,day,follow].join('/');
+    block(false);
+  }catch{
+    if(entry.isConnected&&entry.request===ticket)alert('تعذّر تحميل اليوم. اختاريه مجددًا قبل الحفظ.');
+  }
 }
 
 function loadFormData(d,container){
-  const ct=container||document;
-  const sv=(id,v)=>{const el=ct.getElementById?ct.getElementById(id):ct.querySelector('#'+id);if(el)el.value=v||'';};
+  const ct=container||$('tab-log');
+  const sv=(id,v)=>{const el=ct.getElementById?ct.getElementById(id):ct.querySelector('#'+id);if(el){if(el.closest('.arabic-clock'))setClock(el,v);else el.value=v??'';}};
+  sv('nextMorning',d.nextMorning);sv('awakeMinutes',d.awakeMinutes);
+  ct.querySelector('#noNaps').checked=!!d.noNaps;
   sv('wakeTime',d.wakeTime);sv('nap1Start',d.nap1Start);sv('nap1End',d.nap1End);sv('nap1Onset',d.nap1Onset);
   sv('nap2Start',d.nap2Start);sv('nap2End',d.nap2End);sv('nap2Onset',d.nap2Onset);
   sv('nap3Start',d.nap3Start);sv('nap3End',d.nap3End);sv('nap3Onset',d.nap3Onset);
   sv('routineStart',d.routineStart);sv('bedtime',d.bedtime);sv('sleepDuration',d.sleepDuration);
-  sv('nightWakings',d.nightWakings);sv('wakingTimes',d.wakingTimes);sv('wakingDetails',d.wakingDetails);sv('extraNotes',d.extraNotes);
+  sv('nightWakings',d.nightWakings);markWakes(ct.querySelector('#nightWakings'));sv('wakingTimes',d.wakingTimes);sv('wakingDetails',d.wakingDetails);sv('extraNotes',d.extraNotes);
   [1,2,3].forEach(n=>{
-    if(d[`nap${n}Duration`]){
-      const h=ct.querySelector?ct.querySelector(`#nap${n}Duration`):$(`nap${n}Duration`);
-      const disp=ct.querySelector?ct.querySelector(`#nap${n}DurationDisplay`):$(`nap${n}DurationDisplay`);
-      if(h)h.value=d[`nap${n}Duration`];
-      if(disp){disp.textContent=`⏱ المدة: ${d[`nap${n}Duration`]} دقيقة`;disp.classList.add('visible');}
-    }
+    const value=napInfo(d).durations[n-1];
+    sv('nap'+n+'Duration',value);
+    const display=ct.querySelector('#nap'+n+'DurationDisplay');
+    display.textContent=value?'المدة '+minutesText(value):'';
+    display.classList.toggle('visible',!!value);
+    sv('nap'+n+'Mood','');sv('nap'+n+'MoodOther','');
+    ct.querySelectorAll('#nap'+n+'MoodWrap .active').forEach(el=>el.classList.remove('active'));
+    const timer=ct.querySelector('#timer'+n+'Result');timer.textContent='';timer.classList.remove('visible');
+    delete ct.querySelector('#nap'+n+'Start').dataset.started;
     // تحميل حالة الطفل (mood)
     const moodVal=d[`nap${n}Mood`];
     if(moodVal){
@@ -1685,6 +1902,7 @@ function loadFormData(d,container){
   const locEl=ct.querySelector?ct.querySelector('#sleepLocation'):$('sleepLocation');
   const otherGrp=ct.querySelector?ct.querySelector('#otherLocationGroup'):$('otherLocationGroup');
   const otherEl=ct.querySelector?ct.querySelector('#sleepLocationOther'):$('sleepLocationOther');
+  locEl.value='';otherEl.value='';otherGrp.style.display='none';
   if(locEl&&d.sleepLocation){
     if(stdLocs.includes(d.sleepLocation)){locEl.value=d.sleepLocation;}
     else{locEl.value='غير ذلك';if(otherEl)otherEl.value=d.sleepLocation;if(otherGrp)otherGrp.style.display='block';}
@@ -1692,10 +1910,11 @@ function loadFormData(d,container){
 }
 
 function getFormData(container){
-  const ct=container||document;
+  const ct=container||$('tab-log');
   const qv=(id)=>{const el=ct.getElementById?ct.getElementById(id):ct.querySelector('#'+id);return el?el.value:'';};
   const loc=qv('sleepLocation');
   return {
+    nextMorning:qv('nextMorning'),awakeMinutes:qv('awakeMinutes'),noNaps:ct.querySelector('#noNaps').checked,
     wakeTime:qv('wakeTime'),
     nap1Start:qv('nap1Start'),nap1End:qv('nap1End'),nap1Duration:qv('nap1Duration'),nap1Onset:qv('nap1Onset'),nap1Mood:qv('nap1Mood'),nap1MoodOther:qv('nap1MoodOther'),
     nap2Start:qv('nap2Start'),nap2End:qv('nap2End'),nap2Duration:qv('nap2Duration'),nap2Onset:qv('nap2Onset'),nap2Mood:qv('nap2Mood'),nap2MoodOther:qv('nap2MoodOther'),
@@ -1709,7 +1928,10 @@ function getFormData(container){
 }
 
 async function saveDay(){
+
   const code=(user?.isConsultant&&viewingClient)?viewingClient.code:user?.code;if(!code)return;
+  const entry=$('tab-log').querySelector('.sleep-entry');
+  if(!entry?.ready||entry.record!==[code,currentDay,false].join('/')||!validSleep(entry))return;
   const btn=document.querySelector('#tab-log .btn-primary');
   if(btn){btn.textContent='جاري الحفظ…';btn.disabled=true;}
   try{
@@ -1720,7 +1942,10 @@ async function saveDay(){
 }
 
 async function saveFuDay(){
+
   const code=viewingClient?.code||user?.code;if(!code)return;
+  const entry=$('fuLogW'+fuWeek)?.querySelector('.sleep-entry');
+  if(!entry?.ready||entry.record!==[code,fuDay,true].join('/')||!validSleep(entry))return;
   console.log(`💾 [saveFuDay] بدأ الحفظ | fuWeek:${fuWeek} | fuDay:${fuDay} | code:${code}`);
   console.log(`💾 [saveFuDay] سيحفظ في: collection=followup | document=${code}_fu${fuDay}`);
   const btn=document.querySelector(`#fuLogW${fuWeek} .btn-primary`)||document.querySelector('#followupScreen .btn-primary');
@@ -1742,58 +1967,42 @@ async function saveFuDay(){
 }
 
 // SUMMARY
-function buildDaySummaryCard(day,d,nm,nc,ni,nextWake,label){
+function buildDaySummaryCard(day,d,r){
+  const warnings=[];
+  const escape=value=>{const el=document.createElement('span');el.textContent=value;return el.innerHTML;};
+  if(r.naps.invalid)warnings.push('قيلولات ناقصة أو متداخلة، لم تُحسب');
+  if(r.conflict)warnings.push('وقت الصباح مختلف بين اليومين، لم تُحسب الليلة');
+  else if(d.bedtime&&!r.span)warnings.push('راجعي وقت الاستيقاظ صباح اليوم التالي');
+  else if(r.span&&!r.net)warnings.push('دقائق اليقظة غير مسجلة أو تحتاج مراجعة');
   return `<div class="day-summary-card">
-    <div class="day-summary-title">${label?`<span style="font-size:11px;background:var(--sage-pale);color:var(--sage);border-radius:8px;padding:2px 7px;margin-left:6px">${label}</span>`:''}📅 اليوم ${day}</div>
-    ${rowHTML('☀️ الاستيقاظ',formatTime12(d.wakeTime)||'-')}
-    ${nc>0?rowHTML('😴 القيلولات',`${nc} — إجمالي ${minsToH(nm)}`):''} 
-    ${d.nap1Start?rowHTML('ق١',`${formatTime12(d.nap1Start)}–${formatTime12(d.nap1End)||'?'} (${minsToH(parseInt(d.nap1Duration)||0)})`):''} 
-    ${d.nap2Start?rowHTML('ق٢',`${formatTime12(d.nap2Start)}–${formatTime12(d.nap2End)||'?'} (${minsToH(parseInt(d.nap2Duration)||0)})`):''} 
-    ${d.nap3Start?rowHTML('ق٣',`${formatTime12(d.nap3Start)}–${formatTime12(d.nap3End)||'?'} (${minsToH(parseInt(d.nap3Duration)||0)})`):''} 
-    ${rowHTML('🌙 وقت النوم',formatTime12(d.bedtime)||'-')}
-    ${ni>0?rowHTML('🌙 مدة نوم الليل',minsToH(ni)+(nextWake?` (حتى ${formatTime12(nextWake)})`:'')):''}
-    ${d.sleepLocation?rowHTML('📍 مكان النوم',d.sleepLocation):''}
-    ${d.sleepDuration?rowHTML('⏱ استغراق',`${d.sleepDuration} د`):''}
-    ${rowHTML('🌜 استيقاظات',d.nightWakings?`${d.nightWakings} مرات`:'-')}
-    ${d.wakingTimes?rowHTML('🕐 أوقات',d.wakingTimes):''}
-    ${d.wakingDetails?rowHTML('📋 ماذا حدث؟',d.wakingDetails):''}
-    ${d.extraNotes?rowHTML('📝 ملاحظات',d.extraNotes):''}
+    <div class="day-summary-title">📅 اليوم ${day}</div>
+    ${warnings.map(w=>`<p class="sleep-note">${w}</p>`).join('')}
+    ${rowHTML('☀️ الاستيقاظ',formatTime12(d.wakeTime))}
+    ${rowHTML('نوم النهار',minutesText(r.day))}
+    ${r.naps.durations.map((m,i)=>m?rowHTML('ق'+(i+1),formatTime12(d['nap'+(i+1)+'Start'])+' – '+formatTime12(d['nap'+(i+1)+'End'])+' ('+minutesText(m)+')'):'').join('')}
+    ${rowHTML('🌙 وقت النوم',formatTime12(d.bedtime))}
+    ${rowHTML('صباح اليوم التالي',formatTime12(r.wake))}
+    ${rowHTML('فترة الليل',minutesText(r.span))}
+    ${rowHTML('اليقظة ليلًا',minutesText(numberOrNull(d.awakeMinutes)))}
+    ${rowHTML('صافي نوم الليل',minutesText(r.net))}
+    ${rowHTML('مجموع النوم الصافي',minutesText(r.total))}
+    ${d.sleepLocation?rowHTML('📍 مكان النوم',escape(d.sleepLocation)):''}
+    ${d.sleepDuration?rowHTML('⏱ استغراق',`${escape(d.sleepDuration)} د`):''}
+    ${rowHTML('🌜 استيقاظات',r.wakes!=null?`${r.wakes} مرات`:'-')}
+    ${d.wakingTimes?rowHTML('🕐 أوقات',escape(d.wakingTimes)):''}
+    ${d.wakingDetails?rowHTML('📋 ماذا حدث؟',escape(d.wakingDetails)):''}
+    ${d.extraNotes?rowHTML('📝 ملاحظات',escape(d.extraNotes)):''}
   </div>`;
 }
-const statCards=(logged,total,avgW,avgN,avgNi)=>`
-  <div class="stat-card"><div class="stat-icon">📅</div><div class="stat-value">${logged}/${total}</div><div class="stat-label">أيام مسجلة</div></div>
-  <div class="stat-card"><div class="stat-icon">🌜</div><div class="stat-value">${avgW}</div><div class="stat-label">متوسط الاستيقاظ</div></div>
-  <div class="stat-card"><div class="stat-icon">😴</div><div class="stat-value">${minsToH(avgN)}</div><div class="stat-label">متوسط نوم النهار</div></div>
-  <div class="stat-card"><div class="stat-icon">🌙</div><div class="stat-value">${minsToH(avgNi)}</div><div class="stat-label">متوسط نوم الليل</div></div>`;
 const emptyState=()=>'<div class="empty-state"><div class="empty-icon">📋</div><div class="empty-text">لا توجد بيانات بعد</div></div>';
-
-async function renderSummary(code){
-  const c=code||viewingClient?.code||user?.code;if(!c)return;
-  let tNapM=0,tWake=0,tNightM=0,logged=0;const all={};
-  const days=viewingClient?.days||user?.days||5;
-  for(let d=1;d<=days;d++) all[d]=await loadData(c,d);
-  const dHtml=[];
-  for(let day=1;day<=days;day++){
-    const d=all[day];if(!d)continue;logged++;
-    const nm=calcNapTotal(d);tNapM+=nm;
-    tWake+=parseInt(d.nightWakings)||0;
-    const nw=all[day+1]?.wakeTime||null,ni=nightMins(d.bedtime,nw);if(ni>0)tNightM+=ni;
-    const nc=[d.nap1Start,d.nap2Start,d.nap3Start].filter(Boolean).length;
-    dHtml.push(buildDaySummaryCard(day,d,nm,nc,ni,nw,''));
-  }
-  const avgW=logged?(tWake/logged).toFixed(1):'-',avgN=logged?Math.round(tNapM/logged):0;
-  const nDays=Object.keys(all).filter(d=>all[d]?.bedtime&&all[parseInt(d)+1]?.wakeTime).length;
-  const avgNi=nDays?Math.round(tNightM/nDays):0;
-  const ss=$('summaryStats'),sd=$('summaryDays');
-  if(ss)ss.innerHTML=statCards(logged,days,avgW,avgN,avgNi);
-  if(sd)sd.innerHTML=dHtml.join('')||emptyState();
-}
 
 // CLIENTS
 async function renderClients(){
   const el=$('clientsList');if(!el)return;
   el.innerHTML='<div class="empty-state"><div class="empty-icon">⏳</div><div class="empty-text">جاري التحميل…</div></div>';
+  const session=user;
   const clients=await getClients();
+  if(!user?.isConsultant||session!==user)return;
   if(!clients.length){el.innerHTML='<div class="empty-state"><div class="empty-icon">👶</div><div class="empty-text">لا توجد عميلات بعد</div></div>';return;}
   el.innerHTML=clients.map(c=>`
     <div class="client-card">
@@ -1802,12 +2011,14 @@ async function renderClients(){
         <div style="font-size:11px;color:var(--soft-brown);margin-top:2px">كود: ${c.code} — ${c.days||5} أيام</div>
       </div>
       <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;justify-content:flex-end">
+        <button class="compare-btn compare-link">مقارنة النوم</button>
         <button onclick="viewSurveyAsync('${c.code}','${c.name}')" style="background:var(--sage-pale);border:none;border-radius:8px;padding:5px 8px;color:var(--sage);font-size:12px;cursor:pointer;font-family:'Tajawal',sans-serif;font-weight:600">📋</button>
         <button onclick="viewClientFollowup('${c.code}','${c.name}')" style="background:#eef4ee;border:none;border-radius:8px;padding:5px 8px;color:var(--sage);font-size:12px;cursor:pointer;font-family:'Tajawal',sans-serif;font-weight:600">📊</button>
         <button onclick="exportClientCSV('${c.code}','${c.name}')" style="background:#fff8ee;border:none;border-radius:8px;padding:5px 8px;color:var(--accent);font-size:12px;cursor:pointer;font-family:'Tajawal',sans-serif;font-weight:600">💾</button>
         <button onclick="confirmDeleteAsync('${c.code}','${c.name}')" style="background:#fdeaea;border:none;border-radius:8px;padding:5px 8px;color:#c0392b;font-size:12px;cursor:pointer;font-family:'Tajawal',sans-serif;font-weight:600">🗑</button>
       </div>
     </div>`).join('');
+  el.querySelectorAll('.compare-link').forEach((btn,i)=>btn.onclick=()=>compareSleep(clients[i]));
 }
 
 async function viewClientAsync(code){
@@ -1857,10 +2068,10 @@ function downloadCSV(rows,filename){
   const csv=rows.map(r=>r.map(c=>`"${String(c).replace(/"/g,'""')}"`).join(',')).join('\n');
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\uFEFF'+csv],{type:'text/csv;charset=utf-8;'}));a.download=filename;a.click();
 }
-function csvHeader(){return['الاسم','الكود','النوع','اليوم','وقت الاستيقاظ','ق1 بداية','ق1 نهاية','ق1 مدة(د)','ق1 استغراق(د)','ق2 بداية','ق2 نهاية','ق2 مدة(د)','ق2 استغراق(د)','ق3 بداية','ق3 نهاية','ق3 مدة(د)','ق3 استغراق(د)','إجمالي نوم النهار(د)','بداية الروتين','وقت النوم','مكان النوم','استغراق النوم(د)','عدد الاستيقاظات','أوقات الاستيقاظ','ماذا حدث','ملاحظات'];}
+function csvHeader(){return['الاسم','الكود','النوع','اليوم','وقت الاستيقاظ','ق1 بداية','ق1 نهاية','ق1 مدة(د)','ق1 استغراق(د)','ق2 بداية','ق2 نهاية','ق2 مدة(د)','ق2 استغراق(د)','ق3 بداية','ق3 نهاية','ق3 مدة(د)','ق3 استغراق(د)','إجمالي نوم النهار(د)','بداية الروتين','وقت النوم','مكان النوم','استغراق النوم(د)','عدد الاستيقاظات','أوقات الاستيقاظ','ماذا حدث','ملاحظات','صباح اليوم التالي','دقائق اليقظة','بدون قيلولات'];}
 function dataToRow(name,code,type,day,data){
-  const nm=calcNapTotal(data);
-  return [name,code,type,`اليوم ${day}`,data.wakeTime||'',data.nap1Start||'',data.nap1End||'',data.nap1Duration||'',data.nap1Onset||'',data.nap2Start||'',data.nap2End||'',data.nap2Duration||'',data.nap2Onset||'',data.nap3Start||'',data.nap3End||'',data.nap3Duration||'',data.nap3Onset||'',nm||'',data.routineStart||'',data.bedtime||'',data.sleepLocation||'',data.sleepDuration||'',data.nightWakings||'',data.wakingTimes||'',data.wakingDetails||'',data.extraNotes||''];
+  const {total:nm,durations}=napInfo(data);
+  return [name,code,type,`اليوم ${day}`,data.wakeTime||'',data.nap1Start||'',data.nap1End||'',durations[0]??'',data.nap1Onset||'',data.nap2Start||'',data.nap2End||'',durations[1]??'',data.nap2Onset||'',data.nap3Start||'',data.nap3End||'',durations[2]??'',data.nap3Onset||'',nm??'',data.routineStart||'',data.bedtime||'',data.sleepLocation||'',data.sleepDuration||'',data.nightWakings??'',data.wakingTimes||'',data.wakingDetails||'',data.extraNotes||'',data.nextMorning||'',data.awakeMinutes??'',data.noNaps?'نعم':''];
 }
 async function exportClientCSV(code,name){
   const rows=[csvHeader()];
@@ -1971,6 +2182,7 @@ async function enterConsultantApp(){
 
 // TABS
 async function showTab(tabId){
+  if(['clients','comparison'].includes(tabId)&&!user?.isConsultant)return;
   document.querySelectorAll('#appScreen .tab-content').forEach(t=>t.classList.remove('active'));
   document.querySelectorAll('#appScreen .nav-tab').forEach(t=>t.classList.remove('active'));
   $(`tab-${tabId}`)?.classList.add('active');
@@ -1982,31 +2194,24 @@ async function showTab(tabId){
 
 
 // TIMER
-const timerStarts = {};
-function startNapTimer(n, prefix){
-  const key = prefix+n;
-  timerStarts[key] = new Date();
-  const now = new Date();
-  const hh = String(now.getHours()).padStart(2,'0');
-  const mm = String(now.getMinutes()).padStart(2,'0');
-  const startEl = $('nap'+key+'Start');
-  if(startEl) startEl.value = hh+':'+mm;
-  const res = $('timer'+key+'Result');
-  if(res){ res.textContent = '⏱ بدأ: '+formatTime12(hh+':'+mm); res.classList.add('visible'); }
+function startNapTimer(n,prefix,btn){
+  const root=btn.closest('.sleep-entry'),key=prefix+n,now=new Date();
+  const el=root.querySelector('#nap'+key+'Start');
+  setClock(el,padClock(now.getHours())+':'+padClock(now.getMinutes()));
+  el.dataset.started='yes';
+  resetClock(root.querySelector('#nap'+key+'End').parentElement);
+  const res=root.querySelector('#timer'+key+'Result');
+  res.textContent='بدأ '+formatTime12(el.value);res.classList.add('visible');
 }
-function stopNapTimer(n, prefix){
-  const key = prefix+n;
-  if(!timerStarts[key]){ alert('اضغطي بدأ أولاً'); return; }
-  const now = new Date();
-  const hh = String(now.getHours()).padStart(2,'0');
-  const mm = String(now.getMinutes()).padStart(2,'0');
-  const endEl = $('nap'+key+'End');
-  if(endEl) endEl.value = hh+':'+mm;
-  calcNapDuration(n, prefix);
-  const mins = Math.round((now - timerStarts[key]) / 60000);
-  const res = $('timer'+key+'Result');
-  if(res){ res.textContent = '✅ انتهى: '+formatTime12(hh+':'+mm)+' — '+mins+' دقيقة'; }
-  delete timerStarts[key];
+function stopNapTimer(n,prefix,btn){
+  const root=btn.closest('.sleep-entry'),key=prefix+n,now=new Date();
+  const start=root.querySelector('#nap'+key+'Start');
+  if(!start.dataset.started){alert('اضغطي بدأ أولاً');return;}
+  const el=root.querySelector('#nap'+key+'End');
+  setClock(el,padClock(now.getHours())+':'+padClock(now.getMinutes()));
+  calcNapDuration(n,prefix,root);
+  root.querySelector('#timer'+key+'Result').textContent='انتهى '+formatTime12(el.value);
+  delete start.dataset.started;
 }
 
 // EXPOSE
@@ -2271,7 +2476,7 @@ async function submitReviewForm() {
   }
 }
 
-Object.assign(window,{toggleCaregiverOther,goToStore,openProduct,detailCarouselMove,detailCarouselGo,openReviewForm,rfSetStar,submitReviewForm,startNapTimer,stopNapTimer,switchLoginTab,loginMother,loginConsultant,logout,showTab,showFollowupTab,saveDay,saveFuDay,saveConsultantNotes,calcNapDuration,toggleOtherLocation,switchDay,openAddClientModal,closeAddClientModal,addClient,regenerateClientCode,selectDays,viewClientAsync,viewClientFollowup,confirmDeleteAsync,exportAllToCSV,exportClientCSV,nextSection,prevSection,submitSurvey,selectRadio,goHome,goToDiary,goToFollowup,goToProfile,viewSurveyAsync,addFollowupWeek,updateAgeDisplay,formatTime12,fuSelectDay,selectNapMood,fuSelectWeekNotes,saveWeekNotesForm,goToLogin,openWhatsApp,goToStore,showScreen,showHome,openTikTok,openPolicy,closePolicy});
+Object.assign(window,{chooseWakes,markWakes,changeClock,resetClock,toggleCaregiverOther,goToStore,openProduct,detailCarouselMove,detailCarouselGo,openReviewForm,rfSetStar,submitReviewForm,startNapTimer,stopNapTimer,switchLoginTab,loginMother,loginConsultant,logout,showTab,showFollowupTab,saveDay,saveFuDay,saveConsultantNotes,calcNapDuration,toggleOtherLocation,switchDay,openAddClientModal,closeAddClientModal,addClient,regenerateClientCode,selectDays,viewClientAsync,viewClientFollowup,confirmDeleteAsync,exportAllToCSV,exportClientCSV,nextSection,prevSection,submitSurvey,selectRadio,goHome,goToDiary,goToFollowup,goToProfile,viewSurveyAsync,addFollowupWeek,updateAgeDisplay,formatTime12,fuSelectDay,selectNapMood,fuSelectWeekNotes,saveWeekNotesForm,goToLogin,openWhatsApp,goToStore,showScreen,showHome,openTikTok,openPolicy,closePolicy});
 </script>
 </body>
 </html>

@@ -6,6 +6,7 @@ const path = require('node:path');
 const assert = require('node:assert/strict');
 const root = path.resolve(__dirname, '..');
 const mocks = `
+const collection=()=>({}),getDocs=async()=>({docs:[{data:()=>({name:'تجربة',code:'SLEEP',days:5,followupWeeks:3})}]});
 window.__fixture={docs:{},writes:[],failRead:false,failWrite:false,readDelay:0,readGates:{},writeGate:null,writeAttempts:0};
 const initializeApp=()=>({}),getFirestore=()=>({}),getAuth=()=>({}),browserLocalPersistence={};
 const setPersistence=async()=>{},onAuthStateChanged=()=>{};
@@ -15,13 +16,13 @@ const setDoc=async(ref,data,options)=>{__fixture.writeAttempts++;if(__fixture.wr
 `;
 let html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 html = html.replace(/^import .*;\r?$/gm, '').replace('<script type="module">', '<script type="module">'+mocks)
-  .replace('</script>', `window.__batch4={asMother:(code='BATCH4')=>{user={code,name:'أم اختبار',isConsultant:false};viewingClient=null;},open:goToProfile,save:submitSurvey,review:viewSurveyAsync,log:buildLogHTML,home:showHome};</script>`);
+  .replace('</script>', `window.__sleep={sleepDay,averages,periods,compareSleep,consultant:()=>{user={isConsultant:true};}};window.__batch4={asMother:(code='BATCH4')=>{user={code,name:'أم اختبار',isConsultant:false};viewingClient=null;},open:goToProfile,save:submitSurvey,review:viewSurveyAsync,log:buildLogHTML,home:showHome};</script>`);
 (async () => {
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});
  try {
   for(const width of [390,1440]) {
    const page=await browser.newPage({viewport:{width,height:900}}), errors=[];
-   page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.dismiss());
+   page.setDefaultTimeout(4000);page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.dismiss());
    await page.route('**/*',async route=>{
     const u=new URL(route.request().url());
     if(u.origin!=='http://127.0.0.1:9999')return route.abort();
@@ -185,6 +186,71 @@ html = html.replace(/^import .*;\r?$/gm, '').replace('<script type="module">', '
     assert.equal(await page.locator('#tab-log label').filter({hasText:'كم استغرق حتى نام طفلك؟ (بالدقائق)'}).count(),4);
     assert.equal(await page.locator('#sleepDuration').getAttribute('max'),'180');assert.equal(await page.locator('#nap1Onset').getAttribute('max'),'120');
    }
+   // Sleep calculations, scoped clocks and comparison using isolated mock data.
+   await page.evaluate(()=>{
+    __batch4.asMother('SLEEP');
+    Object.assign(__fixture.docs,{
+      'sleepData/SLEEP_day1':{nap1Start:'11:30',nap1End:'12:30',nap1Duration:'999',bedtime:'20:00',awakeMinutes:'45',nightWakings:'2'},
+      'sleepData/SLEEP_day2':{wakeTime:'07:00'},
+      'followup/SLEEP_fu7':{bedtime:'23:30',nightWakings:'0',noNaps:true},
+      'followup/SLEEP_fu8':{wakeTime:'06:30',bedtime:'00:15',nextMorning:'07:45',nightWakings:'0'}
+    });
+   });
+   const values=await page.evaluate(()=>{
+     const {sleepDay,averages,periods}=__sleep;
+     const docs=__fixture.docs;
+     const rows=periods([docs['sleepData/SLEEP_day1'],docs['sleepData/SLEEP_day2']],false)[0].rows;
+     const stats=averages(rows);
+     const follow=periods(Array.from({length:14},(_,i)=>docs['followup/SLEEP_fu'+(i+1)]),true);
+     return [stats.day.mean,stats.day.count,stats.net.mean,stats.span.mean,stats.total.mean,stats.wakes.mean,
+       averages(follow[0].rows).net.mean,averages(follow[1].rows).net.mean,averages(follow[0].rows).day.mean,
+       sleepDay({bedtime:'08:00',nextMorning:'08:00'}).span,
+       sleepDay({bedtime:'20:00',nextMorning:'07:00'}).net,
+       sleepDay({bedtime:'20:00',nextMorning:'06:00'},{wakeTime:'07:00'}).span,
+       sleepDay({nap1Start:'09:00',nap1End:'10:00',nap2Start:'09:30',nap2End:'11:00'}).day,
+       sleepDay({nap1Start:'11:00',nap1Duration:'90'}).day,
+       sleepDay({nap1Duration:'45'}).day];
+   });
+   assert.deepEqual(values,[60,1,615,660,675,2,420,450,0,null,null,null,null,null,45]);
+   await page.evaluate(()=>goToDiary());
+   await page.waitForFunction(()=>document.querySelector('#tab-log .sleep-entry')?.ready);
+   assert.equal(await page.locator('#tab-log #nap1Duration').inputValue(),'60');
+   await page.evaluate(()=>showTab('summary'));
+   assert.match(await page.locator('#summaryStats').innerText(),/10 س 15 د/);
+   await page.evaluate(()=>goToFollowup());
+   const setTime=async(id,h,m,p)=>{
+     const sel=page.locator('#fuLogW1 #'+id+' ~ select');
+     for(const [i,v] of [h,m,p].entries())await sel.nth(i).selectOption(v);
+   };
+   await setTime('nap1Start','11','45','am');
+   await setTime('nap1End','12','15','pm');
+   await setTime('bedtime','12','30','am');
+   assert.equal(await page.locator('#fuLogW1 #nap1Duration').inputValue(),'30');
+   assert.equal(await page.locator('#tab-log #nap1Duration').inputValue(),'60');
+   assert(await page.locator('#fuLogW1').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+   await page.evaluate(()=>showFollowupTab('week2'));
+   await page.evaluate(()=>showFollowupTab('week1'));
+   await page.locator('#fuLogW1 .wake-buttons button').nth(3).click();
+   await page.evaluate(()=>saveFuDay());
+   const day=await page.evaluate(()=>__fixture.docs['followup/SLEEP_fu1']);
+   assert.equal(day.nightWakings,'3');assert.equal(day.wakingTimes,'');
+   assert.equal(day.bedtime,'00:30');assert.equal(day.nap1End,'12:15');assert.equal(day.nap1Duration,'30');
+   await page.evaluate(()=>showFollowupTab('fusummary'));
+   assert.equal(await page.locator('#fuSummaryDays').count(),0);
+   assert.equal(await page.locator('#consultantNotes').evaluate(el=>el.readOnly),true);
+   assert.equal(await page.locator('#fu-notes button').count(),0);
+   await page.evaluate(()=>__sleep.compareSleep({code:'SLEEP'}));
+   assert.equal(await page.locator('.sleep-table').count(),0);
+   await page.evaluate(async()=>{__sleep.consultant();showScreen('appScreen');await showTab('clients');});
+   await page.locator('.compare-link').click();
+   await page.waitForSelector('.sleep-table');
+   assert.match(await page.locator('#tab-comparison').textContent(),/زاد 30 د/);
+   assert(await page.locator('#tab-comparison').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+   assert.equal(await page.locator('.sleep-table').first().locator('thead th').count(),5);
+   await page.evaluate(async()=>{await viewClientFollowup('SLEEP','تجربة');await showFollowupTab('fusummary');});
+   assert.match(await page.locator('#fuSummaryDays').innerText(),/الأسبوع 2/);
+   await page.evaluate(()=>{__batch4.asMother('SLEEP');__batch4.home();});
+   console.log('PASS sleep comparison, Arabic clocks, follow-up isolation and weekly boundaries',width);
    await page.evaluate(()=>showScreen('landingScreen'));
    for(const id of ['privacyScreen','termsScreen','refundScreen']){await page.locator(`[onclick="openPolicy('${id}')"]`).click();await page.locator('#'+id+' button').click();}
    await page.locator('[onclick="goToStore()"]:visible').click();for(const product of ['weaning','sijil']){await page.locator(`[onclick="openProduct('${product}')"]:visible`).click();await page.locator('#productDetailScreen [onclick="showScreen(\'storeScreen\')"]').click();}
