@@ -306,9 +306,44 @@ textarea{resize:vertical;min-height:76px;}
 .sleep-table small{display:block;}
 .sleep-entry .row-2{grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));}
 @media(max-width:500px){.client-card{flex-wrap:wrap}.client-card>div:first-child{min-width:100%}}
+.plan-page{max-width:700px;margin:auto;padding:20px 16px 60px;line-height:1.8;}
+.plan-paper{margin:14px 0 22px;padding:20px;background:#fff;border-radius:22px;box-shadow:var(--shadow);overflow-wrap:anywhere;}
+.plan-paper header{background:linear-gradient(135deg,#eef4ee,#faf1e6);text-align:center;padding:16px;border-radius:16px;}
+.plan-paper header img{width:108px;mix-blend-mode:multiply;}
+.plan-paper h1{font-size:24px;}
+.plan-paper h2{color:#49664e;font-size:18px;margin-bottom:6px;break-after:avoid;}
+.plan-paper h2 b{display:inline-block;text-align:center;background:var(--sage-pale);border-radius:50%;width:32px;font-size:16px;}
+.plan-paper p{white-space:pre-wrap;line-height:1.9;}
+.plan-paper section{padding:18px 0;border-bottom:1px solid #eee7dc;}
+.plan-paper table{width:100%;margin:12px auto;text-align:center;border-collapse:collapse;font-size:14px;}
+.plan-paper td,.plan-paper th{padding:8px 3px;border-bottom:1px solid #ebe5d9;}
+.plan-paper th,.plan-paper td:last-child{background:#eef4ee;color:#375841;}
+.plan-editor textarea{margin:5px 0 14px;display:block;}
+.plan-editor label{font-weight:700;}
+.plan-print[hidden]{display:none}
 .wake-buttons{display:flex;gap:8px;margin:8px 0;flex-wrap:wrap;}
 .wake-buttons button{font:inherit;color:inherit;border:1px solid var(--sage-light);background:white;min-width:44px;min-height:44px;border-radius:14px;cursor:pointer;}
 .wake-buttons button[aria-pressed=true]{background:#44654a;color:white;}
+@media print{
+  body:has(#planScreen.active)>:not(#planScreen),#planScreen.active .plan-page button,#planScreen.active .plan-editor,#planScreen.active h3{display:none!important}
+  html:has(#planScreen.active),body:has(#planScreen.active),#planScreen.active{position:static!important;overflow:visible!important;height:auto!important;background:white!important}
+  .plan-page,.plan-paper{max-width:none;margin:0;padding:0;box-shadow:none;print-color-adjust:exact;}
+  .plan-paper header,.plan-paper section{break-inside:avoid;}
+}
+.plan-editor details{border:1px solid #d7e3d5;border-radius:15px;margin-block:12px;padding:12px;}
+.plan-editor summary{cursor:pointer;color:#426348;font-weight:700;overflow-wrap:anywhere;}
+.plan-editor .compare-btn{margin:5px 0 5px 6px;}
+.plan-editor label{display:block;margin-block:10px;}
+.plan-editor label input,.plan-editor textarea{margin-top:5px;font-weight:400;}
+.plan-editor .restore-list{margin:12px 0;}
+.plan-item{padding:12px;border-radius:15px;background:#f8f6ef;margin:12px 0;}
+.plan-step{display:flex;gap:12px;align-items:flex-start;padding:12px 0;break-inside:avoid;}
+.plan-step svg{flex:none;}
+.plan-step>div{min-width:0;}
+.plan-step strong{color:#416048;}
+.plan-step .reason{background:#f7f2e9;padding:10px 14px;border-radius:12px;margin-top:6px;}
+.draft-info{position:sticky;bottom:4px;background:#eef4ee;color:#36513a;padding:8px;border-radius:12px;margin:12px 0;font-size:14px;display:flex;align-items:center;justify-content:space-between;gap:8px;z-index:2;}
+.draft-info button{background:white;flex-shrink:0;}
 </style>
 </head>
 <body>
@@ -799,9 +834,13 @@ textarea{resize:vertical;min-height:76px;}
       </div>
       <span style="color:var(--sage-light);font-size:22px">‹</span>
     </div>
+    <button id="myPlan" class="home-card" style="border:0;width:100%;text-align:right;font:inherit">
+      <span class="home-card-icon">🌱</span><span><span class="home-card-title">خطة طفلي</span><br><span class="home-card-sub">خطواتنا وتوصيات المستشارة</span></span>
+    </button>
   </div>
 </div>
 
+<div class="screen" id="planScreen"></div>
 <!-- APP (DIARY) -->
 <div id="appScreen" class="screen">
   <div class="app-header">
@@ -978,6 +1017,7 @@ const loadConsNotes = async(code)=>{ try{const s=await getDoc(doc(db,'consultant
 const getClients    = async()=>{ try{const s=await getDocs(collection(db,'clients'));return s.docs.map(d=>d.data());}catch{return[];}};
 const saveClient    = async(code,data)=> await setDoc(doc(db,'clients',code),data);
 const deleteClient  = async(code)=>{
+  await deleteDoc(doc(db,'planDrafts',code));
   await deleteDoc(doc(db,'clients',code));
   try{await deleteDoc(doc(db,'surveys',code));}catch{}
   try{await deleteDoc(doc(db,'consultantNotes',code));}catch{}
@@ -1118,6 +1158,7 @@ async function loginConsultant(){
   }
 }
 async function logout(){
+  $('planScreen').replaceChildren();
   $('tab-comparison').replaceChildren();
   $('clientsList').replaceChildren();
   $('consultantNavTab').style.display='none';
@@ -1563,11 +1604,310 @@ async function saveConsultantNotes(){
   setTimeout(()=>$('consultantNotesSaved').style.display='none',3000);
 }
 
+const defaultBlocks=[
+  ['welcome','إلى ماما {الأم}','رسالتك للأم'],
+  ['analysis','تحليل نوم {الطفل}','ما الذي لاحظتِه في المفكرة؟'],
+  ['strengths','الجوانب الإيجابية','ما الذي يسير بشكل جيد؟'],
+  ['goals','أهدافنا','ما الأهم لهذه العائلة؟'],
+  ['topics','خطة نوم {الطفل}','الخطوات المقترحة'],
+  ['schedule','يومنا المقترح','الأوقات تقريبية ونعدّلها حسب استجابة طفلك وظروف يومكم.'],
+  ['strategy','استراتيجيتنا الحالية','بماذا نبدأ؟ ما الذي نراقبه؟ ومتى نراجع الخطوة؟'],
+  ['follow','تفاصيل المتابعة','كيف نتواصل؟'],
+  ['closing','كلمة أخيرة','رسالتك الختامية']
+];
+const topicNames=['الرضاعة والتغذية','تقليل الرضعات الليلية','الساعة البيولوجية','ضغط النوم','الاحتياجات الحسية','التواصل والارتباط','بيئة النوم','روتين ما قبل النوم','الدخول في النوم','الاستيقاظات الليلية','القيلولات','محور مخصص'];
+const makeBlock=([key,title,hint])=>({key,title,hint,text:'',items:[]});
+const personalize=(s,plan)=>String(s||'').replaceAll('{الأم}',()=>plan.mom||'').replaceAll('{الطفل}',()=>plan.child||'طفلك');
+function visibleBlocks(plan){
+  return (plan?.blocks||[]).filter(b=>!b.off).map(b=>({
+    key:b.key,title:b.title,text:b.text.trim(),
+    items:b.items.filter(item=>!item.off&&(item.text.trim()||item.reason?.trim()||item.time||item.duration?.trim()))
+      .map(({off,...item})=>item)
+  })).filter(b=>b.text||b.items.length);
+}
+function dial(time){
+  const m=clockMinutes(time);
+  if(m===null)return '';
+  return `<svg width="42" height="42" viewBox="0 0 44 44" aria-hidden="true">
+    <circle cx="22" cy="22" r="20" fill="#eef4ee" stroke="#91ac93"/>
+    ${[0,90,180,270].map(a=>`<path d="M22 4v3" stroke="#739176" transform="rotate(${a} 22 22)"/>`).join('')}
+    <path d="M22 22V12" stroke="#38583a" stroke-width="3" transform="rotate(${m/2} 22 22)"/>
+    <path d="M22 22V8" stroke="#b67340" stroke-width="2" transform="rotate(${m*6} 22 22)"/></svg>`;
+}
+function blockPaper(b,i,plan){
+  const text=value=>safeText(personalize(value,plan));
+  return `<section><h2><b>${i+1}</b> ${text(b.title)}</h2><p>${text(b.text)}</p>
+    ${b.items.map(item=>`<div class="plan-step">${dial(item.time)}<div><strong>${text(item.title)}</strong>
+      ${item.time?` · ${formatTime12(item.time)}`:''}${item.duration?' · '+text(item.duration):''}
+      <p>${text(item.text)}</p>${item.reason?`<p class="reason">ليش هذا مهم؟ ${text(item.reason)}</p>`:''}</div></div>`).join('')}
+    ${b.key==='schedule'&&b.items.length?'<small>الأوقات تقريبية ونعدّلها حسب استجابة طفلك وظروف يومكم.</small>':''}</section>`;
+}
+let dirtyPlan=null;
+window.addEventListener('beforeunload',event=>{
+  if(dirtyPlan?.isConnected){event.preventDefault();event.returnValue='';}
+});
 function safeText(value){
   const node=document.createElement('span');
   node.textContent=String(value??'');
   return node.innerHTML;
 }
+function resultRows(rows){
+  return rows.map(({label,before,after})=>`<tr>${[label,before,after].map(v=>`<td>${safeText(v)}</td>`).join('')}</tr>`).join('');
+}
+function planPaper(plan,result){
+  const sections=visibleBlocks(plan);
+  return `<article class="plan-paper">
+    <header><img src="assets/images/dada-logo.webp" alt="DaDa"><h1>خطة طفلي</h1>
+    <p>${safeText(plan?.child||result?.child)}${plan?.age?' · '+safeText(plan.age):''}</p></header>
+    ${sections.map((b,i)=>blockPaper(b,i,plan)).join('')}
+    ${result?.rows?.length?`<section class="final-result"><h2>رحلتنا في الأرقام</h2>
+      <p>المتوسط قبل الخطة وفي ${safeText(result.week)}</p>
+      <table><thead><tr><th>المؤشر</th><th>قبل الخطة</th><th>عند الختام</th></tr></thead><tbody>${resultRows(result.rows)}</tbody></table>
+      <small>الأرقام بين قوسين تبيّن عدد السجلات المستخدمة.</small></section>`:''}
+    ${!sections.length&&!result?.rows?.length?'<p>ستظهر خطتك هنا بعد مشاركتها من المستشارة.</p>':''}
+  </article>`;
+}
+async function sharePart(session,code,key,value,button,status){
+  if(user!==session||!session?.isConsultant||!button.isConnected)return false;
+  button.disabled=true;status.textContent='جاري الحفظ…';
+  try{
+    await setDoc(doc(db,'consultantNotes',code),{code,[key]:value},{merge:true});
+    status.textContent=value?'تمت المشاركة مع الأم':'تم إخفاء النتيجة';
+    return true;
+  }catch{status.textContent='تعذّر الحفظ. تحققي من الاتصال والصلاحيات.';return false;}
+  finally{button.disabled=false;}
+}
+async function openPlan(client){
+  const session=user,edit=!!session?.isConsultant;
+  if(!session||(!edit&&client))return;
+  const code=edit?client?.code:session.code;
+  if(!code)return;
+  const panel=$('planScreen');
+  showScreen('planScreen');
+  panel.innerHTML=`<main class="plan-page"><button class="store-back-btn">→ العودة</button><div>جاري تحميل الخطة…</div></main>`;
+  panel.querySelector('button').onclick=()=>{panel.replaceChildren();goHome();};
+  const box=panel.querySelector('main>div');
+  let docData;
+  try{
+    const snap=await getDoc(doc(db,'consultantNotes',code));
+    docData=snap.exists()?snap.data():{};
+  }catch{box.textContent='تعذّر تحميل الخطة. أعيدي فتحها للمحاولة.';return;}
+  if(!box.isConnected||user!==session)return;
+  let survey={},privateDraft;
+  if(edit){
+    try{
+      const draft=await getDoc(doc(db,'planDrafts',code));
+      if(draft.exists())privateDraft=draft.data().model;
+    }catch{
+      box.textContent='تعذّر تحميل المسودة الخاصة. تحققي من الاتصال وصلاحيات المسودات ثم أعيدي فتح الخطة.';
+      return;
+    }
+    try{survey=(await loadSurvey(code,true))||{};}catch{box.textContent='تعذّر تحميل ملف الطفل. أعيدي المحاولة.';return;}
+    if(!box.isConnected||user!==session)return;
+  }
+  box.innerHTML=(edit?`<section class="section-card plan-editor">
+    <h2>إعداد الخطة</h2>
+    <p class="sleep-note">الأقسام الفارغة والمحذوفة لا تظهر للأم. تُحفظ تغييراتك تلقائيًا في مسودة خاصة. تظهر النسخة للأم عند المشاركة فقط.</p>
+    <label>اسم الأم<input type="text" name="mom"></label>
+    <label>اسم الطفل<input type="text" name="child"></label>
+    <label>العمر<input type="text" name="age"></label>
+    <p class="sleep-note">استخدمي {الأم} و{الطفل} في العناوين والنصوص لتظهر الأسماء تلقائيًا.</p>
+    <div class="block-list"></div>
+    <button class="compare-btn add-section">＋ قسم مخصص</button>
+    <div class="restore-list"></div>
+    <div class="draft-info"><span aria-live="polite"></span> <button class="compare-btn save-draft">حفظ المسودة الآن</button></div>
+    <button class="btn-primary share-plan">مشاركة الخطة مع الأم</button><p role="status"></p>
+    </section><h3>معاينة نسخة الأم</h3>`:'')+
+    '<div class="plan-preview"></div><button class="btn-primary plan-print">طباعة أو حفظ PDF</button>';
+  const preview=box.querySelector('.plan-preview'),print=box.querySelector('.plan-print');
+  print.onclick=()=>window.print();
+  function render(plan){
+    preview.innerHTML=planPaper(plan,docData.finalResult);
+    print.hidden=!preview.querySelector('section');
+  }
+  if(!edit){render(docData.plan);return;}
+  const saved=docData.plan;
+  const model=privateDraft||{
+    child:saved?.child||survey.babyName||client.childName||'',
+    mom:saved?.mom||survey.momName||client.name||'',
+    age:saved?.age||(survey.birthDate?calcBabyAge(survey.birthDate):''),
+    blocks:saved?.blocks?structuredClone(saved.blocks):defaultBlocks.map(makeBlock)
+  };
+  for(const def of defaultBlocks){
+    if(!model.blocks.some(b=>b.key===def[0]))model.blocks.push({...makeBlock(def),off:true});
+  }
+  const editor=box.querySelector('.plan-editor'),status=editor.querySelector('[role=status]');
+  const list=editor.querySelector('.block-list'),restore=editor.querySelector('.restore-list');
+  const share=editor.querySelector('.share-plan');
+  function refresh(){
+    render(model);
+    share.disabled=!visibleBlocks(model).length;
+    for(const el of list.querySelectorAll('summary'))el.textContent=personalize(model.blocks[el.dataset.index].title,model)||'قسم مخصص';
+  }
+  const info=editor.querySelector('.draft-info span'),back=panel.querySelector('.store-back-btn');
+  info.textContent=privateDraft?'تم تحميل مسودتك الخاصة':'مسودة جديدة';
+  let version=0,written=0,timer,pending;
+  async function flush(){
+    clearTimeout(timer);
+    if(pending)return pending;
+    if(!version)version++;
+    pending=(async()=>{
+      while(written<version){
+        if(user!==session||!editor.isConnected)return false;
+        const target=version;
+        info.textContent='جاري حفظ المسودة…';
+        try{
+          await setDoc(doc(db,'planDrafts',code),{model:structuredClone(model),updated:new Date().toISOString()});
+        }catch{
+          info.textContent='لم تُحفظ المسودة. أعيدي المحاولة قبل المغادرة.';
+          return false;
+        }
+        written=target;
+      }
+      info.textContent='تم حفظ المسودة الخاصة';
+      if(dirtyPlan===editor)dirtyPlan=null;
+      return true;
+    })();
+    try{return await pending;}finally{pending=null;}
+  }
+  editor.querySelector('.save-draft').onclick=flush;
+  function changed(){
+    version++;
+    dirtyPlan=editor;
+    info.textContent='تغييرات بانتظار الحفظ';
+    status.textContent='';
+    clearTimeout(timer);
+    timer=setTimeout(flush,800);
+    refresh();
+  }
+  back.onclick=async()=>{
+    if(back.disabled)return;
+    editor.inert=true;back.disabled=true;
+    const ok=written===version||await flush();
+    if(!ok&&!confirm('تعذّر الحفظ. هل تريدين المغادرة وفقد التغييرات غير المحفوظة؟')){
+      editor.inert=false;back.disabled=false;return;
+    }
+    clearTimeout(timer);
+    if(panel.contains(editor)&&user===session){panel.replaceChildren();goHome();}
+  };
+  for(const key of ['mom','child','age']){
+    const input=editor.querySelector('[name='+key+']');
+    input.value=model[key];
+    input.oninput=()=>{model[key]=input.value.trim();changed();};
+  }
+  const expanded=new Set();
+  function button(parent,label,fn){
+    const el=document.createElement('button');
+    el.className='compare-btn';el.textContent=label;
+    el.onclick=()=>{fn();draw();changed();};
+    parent.append(el);
+  }
+  function field(parent,obj,key,label,type='text',name=''){
+    const wrap=document.createElement('label');wrap.textContent=label;
+    const el=document.createElement(type==='area'?'textarea':'input');
+    if(type!=='area')el.type=type;
+    el.value=obj[key]||'';el.name=name;
+    el.oninput=()=>{obj[key]=el.value;changed();};
+    wrap.append(el);parent.append(wrap);
+  }
+  function controls(parent,array,obj){
+    const i=array.indexOf(obj);
+    const move=dir=>{
+      let j=i+dir;
+      while(array[j]?.off)j+=dir;
+      if(array[j])[array[i],array[j]]=[array[j],array[i]];
+    };
+    if(array.slice(0,i).some(x=>!x.off))button(parent,'↑ للأعلى',()=>move(-1));
+    if(array.slice(i+1).some(x=>!x.off))button(parent,'↓ للأسفل',()=>move(1));
+    button(parent,'حذف',()=>{obj.off=true;});
+  }
+  function draw(){
+    list.replaceChildren();restore.replaceChildren();
+    model.blocks.forEach((b,index)=>{
+      if(b.off){
+        button(restore,'＋ استرجاع '+personalize(b.title,model),()=>{b.off=false;expanded.add(b);});
+        return;
+      }
+      const part=document.createElement('details'),heading=document.createElement('summary');
+      heading.dataset.index=index;
+      part.append(heading);list.append(part);
+      part.open=expanded.has(b);
+      part.ontoggle=()=>{if(part.isConnected)part.open?expanded.add(b):expanded.delete(b);};
+      field(part,b,'title','عنوان القسم');
+      field(part,b,'text',b.hint||defaultBlocks.find(d=>d[0]===b.key)?.[2]||'النص','area',b.key);
+      const schedule=b.key==='schedule';
+      for(const item of b.items){
+        if(item.off){button(part,'استرجاع '+item.title,()=>item.off=false);continue;}
+        const row=document.createElement('div');row.className='plan-item';part.append(row);
+        field(row,item,'title',schedule?'الفترة':'المحور');
+        if(schedule){
+          field(row,item,'time','وقت تقريبي (اختياري)','time');
+          field(row,item,'duration','المدة أو التوقيت النسبي');
+        }else field(row,item,'reason','ليش هذا مهم؟','area');
+        field(row,item,'text',schedule?'ملاحظات':'التذكير أو الخطوة المقترحة','area');
+        controls(row,b.items,item);
+      }
+      if(b.key==='topics'){
+        const select=document.createElement('select');
+        select.setAttribute('aria-label','اختيار المحور');
+        topicNames.forEach(t=>select.add(new Option(t,t)));part.append(select);
+        button(part,'＋ إضافة محور',()=>b.items.push({title:select.value,text:'',reason:''}));
+      }
+      if(schedule)button(part,'＋ إضافة فترة',()=>b.items.push({title:'',time:'',duration:'',text:''}));
+      controls(part,model.blocks,b);
+    });
+    refresh();
+  }
+  editor.querySelector('.add-section').onclick=()=>{
+    const b=makeBlock(['custom','قسم مخصص','النص']);
+    model.blocks.push(b);expanded.add(b);draw();changed();
+  };
+  draw();
+  share.onclick=async()=>{
+    const plan={child:model.child,mom:model.mom,age:model.age,blocks:visibleBlocks(model),updated:new Date().toISOString()};
+    if(!plan.blocks.length||!confirm('مشاركة الخطة مع '+client.name+'؟'))return;
+    editor.inert=true;
+    back.disabled=true;
+    if(await flush())await sharePart(session,code,'plan',plan,share,status);
+    else status.textContent='لم تتم المشاركة. احفظي المسودة أولًا.';
+    back.disabled=false;
+    editor.inert=false;
+  };
+}
+$('myPlan').onclick=()=>openPlan();
+function addFinalResult(body,groups,client){
+  const session=user,stats=groups.map(g=>averages(g.rows));
+  const card=document.createElement('section');
+  card.className='section-card final-editor';
+  card.innerHTML=`<h3>نتيجة نهاية الاستشارة</h3>
+    <p class="sleep-note">اختاري أسبوع الختام. ستظهر المقارنة أدناه في «خطة طفلي» عند مشاركتها فقط.</p>
+    <select aria-label="أسبوع الختام">${groups.slice(1).map((g,i)=>`<option value="${i+1}">${g.title}</option>`).join('')}</select>
+    <div></div><button class="btn-primary">مشاركة النتيجة مع الأم</button>
+    <button class="store-back-btn">إخفاء النتيجة من الخطة</button><p role="status"></p>`;
+  body.append(card);
+  const select=card.querySelector('select'),preview=card.querySelector('div'),status=card.querySelector('p[role]');
+  const [send,hide]=card.querySelectorAll('button');
+  let result;
+  function update(){
+    const i=Number(select.value);
+    status.textContent='';
+    const rows=metrics.filter(([k])=>['day','net','total','wakes'].includes(k)&&stats[0][k].count&&stats[i][k].count)
+      .map(([k,label])=>[label,...[stats[0][k],stats[i][k]].map(x=>metricText(k,x.mean)+' ('+x.count+')')]);
+    result={child:client.childName||client.name,week:groups[i].title,rows:rows.map(([label,before,after])=>({label,before,after}))};
+    send.disabled=!rows.length;
+    preview.innerHTML=rows.length?planPaper(null,result):'<p>لا توجد سجلات كافية للمقارنة في هذا الأسبوع.</p>';
+  }
+  select.onchange=update;update();
+  async function publish(value,button){
+    if(!confirm((value?'مشاركة النتيجة مع ':'إخفاء النتيجة عن ')+client.name+'؟'))return;
+    card.inert=true;
+    await sharePart(session,client.code,'finalResult',value,button,status);
+    card.inert=false;
+  }
+  send.onclick=()=>publish(result,send);
+  hide.onclick=()=>publish(null,hide);
+}
+
 const clockMinutes=t=>/^([01]\d|2[0-3]):[0-5]\d$/.test(t)?Number(t.slice(0,2))*60+Number(t.slice(3)):null;
 const minutesText=m=>m==null?'—':m<60?m+' د':Math.floor(m/60)+' س'+(m%60?' '+m%60+' د':'');
 const numberOrNull=v=>/^\d+$/.test(v)&&Number.isSafeInteger(+v)?+v:null;
@@ -1689,6 +2029,7 @@ async function compareSleep(client){
     if(session!==user||!user?.isConsultant||panel.request!==ticket)return;
     const groups=[...periods(diary,false),...periods(follow,true)];
     body.innerHTML=comparisonHTML(groups);
+    addFinalResult(body,groups,client);
   }catch{body.textContent='تعذّر تحميل المقارنة. ارجعي للعملاء وحاولي مجددًا.';}
 }
 
@@ -2011,6 +2352,7 @@ async function renderClients(){
         <div style="font-size:11px;color:var(--soft-brown);margin-top:2px">كود: ${c.code} — ${c.days||5} أيام</div>
       </div>
       <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;justify-content:flex-end">
+        <button class="compare-btn plan-link">خطة طفلي</button>
         <button class="compare-btn compare-link">مقارنة النوم</button>
         <button onclick="viewSurveyAsync('${c.code}','${c.name}')" style="background:var(--sage-pale);border:none;border-radius:8px;padding:5px 8px;color:var(--sage);font-size:12px;cursor:pointer;font-family:'Tajawal',sans-serif;font-weight:600">📋</button>
         <button onclick="viewClientFollowup('${c.code}','${c.name}')" style="background:#eef4ee;border:none;border-radius:8px;padding:5px 8px;color:var(--sage);font-size:12px;cursor:pointer;font-family:'Tajawal',sans-serif;font-weight:600">📊</button>
@@ -2018,6 +2360,7 @@ async function renderClients(){
         <button onclick="confirmDeleteAsync('${c.code}','${c.name}')" style="background:#fdeaea;border:none;border-radius:8px;padding:5px 8px;color:#c0392b;font-size:12px;cursor:pointer;font-family:'Tajawal',sans-serif;font-weight:600">🗑</button>
       </div>
     </div>`).join('');
+  el.querySelectorAll('.plan-link').forEach((btn,i)=>btn.onclick=()=>openPlan(clients[i]));
   el.querySelectorAll('.compare-link').forEach((btn,i)=>btn.onclick=()=>compareSleep(clients[i]));
 }
 
