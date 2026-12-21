@@ -16,7 +16,7 @@ const setDoc=async(ref,data,options)=>{__fixture.writeAttempts++;if(__fixture.wr
 `;
 let html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 html = html.replace(/^import .*;\r?$/gm, '').replace('<script type="module">', '<script type="module">'+mocks)
-  .replace('</script>', `window.__sleep={sleepDay,averages,periods,compareSleep,consultant:()=>{user={isConsultant:true};}};window.__batch4={asMother:(code='BATCH4')=>{user={code,name:'أم اختبار',isConsultant:false};viewingClient=null;},open:goToProfile,save:submitSurvey,review:viewSurveyAsync,log:buildLogHTML,home:showHome};</script>`);
+  .replace('</script>', `window.__sleep={wakeWindows,sleepDay,averages,periods,compareSleep,consultant:()=>{user={isConsultant:true};}};window.__batch4={asMother:(code='BATCH4')=>{user={code,name:'أم اختبار',isConsultant:false};viewingClient=null;},open:goToProfile,save:submitSurvey,review:viewSurveyAsync,log:buildLogHTML,home:showHome};</script>`);
 (async () => {
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});
  try {
@@ -241,9 +241,31 @@ html = html.replace(/^import .*;\r?$/gm, '').replace('<script type="module">', '
    assert.equal(await page.locator('#fu-notes button').count(),0);
    await page.evaluate(()=>__sleep.compareSleep({code:'SLEEP'}));
    assert.equal(await page.locator('.sleep-table').count(),0);
+   assert.equal(await page.locator('.wake-comparison').count(),0);
+   const windows=await page.evaluate(()=>{
+     const day={wakeTime:'07:00',nap1Start:'09:00',nap1End:'10:00',nap2Start:'13:00',nap2End:'14:00',bedtime:'19:00'};
+     const three={...day,nap3Start:'17:30',nap3End:'18:00',bedtime:'00:15'};
+     Object.assign(__fixture.docs,{'sleepData/SLEEP_day3':day,'followup/SLEEP_fu2':{...day,wakeTime:'06:30'},'followup/SLEEP_fu10':three});
+     return [day,three,{...day,wakeTime:''},{...day,nap2Start:'09:30'},{noNaps:true,wakeTime:'07:00',bedtime:'20:00'}].map(__sleep.wakeWindows);
+   });
+   assert.deepEqual(windows[0].values,{first:120,gap1:180,last:300});
+   assert.deepEqual(windows[1].values,{first:120,gap1:180,gap2:210,last:375});
+   assert.deepEqual(windows[2].values,{first:null,gap1:180,last:300});
+   assert.equal(windows[3],null);
+   assert.deepEqual(windows[4].values,{whole:780});
    await page.evaluate(async()=>{__sleep.consultant();showScreen('appScreen');await showTab('clients');});
    await page.locator('.compare-link').click();
    await page.waitForSelector('.sleep-table');
+   assert.match(await page.locator('#tab-comparison').textContent(),/عن الأسبوع السابق/);
+   assert.equal(await page.locator('.sleep-table').first().evaluate(e=>getComputedStyle(e).fontSize),'13px');
+   const panel=page.locator('.wake-comparison');
+   await panel.getByText('قيلولتان',{exact:true}).click();
+   assert.equal(await panel.locator('tbody tr').count(),3);
+   assert.match(await panel.locator('tbody tr').first().innerText(),/2 س 30 د/);
+   await panel.getByText('٣ قيلولات',{exact:true}).click();
+   assert.match(await panel.innerText(),/6 س 15 د/);
+   assert.equal(await panel.locator('tbody tr').count(),4);
+   await panel.getByText('كل الأيام',{exact:true}).click();
    assert.match(await page.locator('#tab-comparison').textContent(),/زاد 30 د/);
    assert(await page.locator('#tab-comparison').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
    assert.equal(await page.locator('.sleep-table').first().locator('thead th').count(),5);
@@ -269,10 +291,29 @@ html = html.replace(/^import .*;\r?$/gm, '').replace('<script type="module">', '
    assert.equal(await paper.locator('svg').count(),1);
    await schedule.getByText('حذف',{exact:true}).last().click();
    const topics=await openSection('خطة نوم سالم');
+   const names=await topics.locator('select option').allTextContents();
+   assert(names.includes('الساعة البيولوجية وضغط النوم')&&names.includes('أسلوب التنويم'));
+   assert(!names.includes('ضغط النوم')&&!names.includes('الساعة البيولوجية'));
    await topics.locator('select').selectOption({label:'تقليل الرضعات الليلية'});
    await topics.getByText('＋ إضافة محور').click();
-   await topics.locator('.plan-item textarea').first().fill('حسب استجابة {الطفل}');
+   assert.equal(await topics.locator('.plan-item input,.plan-item textarea').count(),1);
+   await topics.locator('.plan-item textarea').fill('حسب استجابة {الطفل}');
    await topics.locator('input').first().fill('خطة تقليل الرضعات');
+   const strategy=await openSection('استراتيجيتنا الحالية');
+   await strategy.locator('[name=strategy]').fill('بنركز على تمديد فترات الاستيقاظ');
+   const addPoint=strategy.getByText('＋ إضافة نقطة');
+   const steps=strategy.locator('.strategy-point');
+   const points=paper.locator('.strategy-points li');
+   await addPoint.click();
+   await steps.last().locator('textarea').fill('نراقب استجابة {الطفل}');
+   await addPoint.click();
+   await steps.last().locator('textarea').fill('تثبيت موعد الاستيقاظ');
+   await steps.last().getByText('↑ للأعلى').click();
+   await steps.last().getByText('حذف').click();
+   assert.equal(await points.count(),1);
+   await strategy.getByText(/استرجاع نقطة/).click();
+   await addPoint.click();
+   assert.deepEqual(await points.allTextContents(),['تثبيت موعد الاستيقاظ','نراقب استجابة سالم']);
    await openSection('تحليل نوم سالم');
    await page.locator('.plan-editor [name=analysis]').fill('مراجعة <طفلي>');
    assert.equal(await page.evaluate(()=>__fixture.docs['consultantNotes/SLEEP'].plan),undefined);
@@ -306,7 +347,12 @@ html = html.replace(/^import .*;\r?$/gm, '').replace('<script type="module">', '
    assert(await page.locator('#planScreen').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
    assert.match(await paper.innerText(),/إلى ماما نورة/);
    assert.match(await paper.innerText(),/تحليل نوم سالم/);
+   assert.match(await paper.innerText(),/بنركز على تمديد فترات الاستيقاظ/);
+   assert.deepEqual(await points.allTextContents(),['تثبيت موعد الاستيقاظ','نراقب استجابة سالم']);
    assert.match(await paper.innerText(),/حسب استجابة سالم/);
+   assert.equal(await paper.locator('.topic-note').innerText(),'حسب استجابة سالم');
+   assert.notEqual(await paper.locator('.topic-note').evaluate(e=>getComputedStyle(e).backgroundColor),'rgba(0, 0, 0, 0)');
+   assert.doesNotMatch(await paper.innerText(),/تقليل الرضعات الليلية|ليش هذا مهم|نوافذ الاستيقاظ|عن الأسبوع السابق/);
    assert.doesNotMatch(await paper.innerText(),/يومنا المقترح|الأسبوع الأول|الأسبوع الثاني|أهدافنا/);
    assert.equal(await paper.locator('svg').count(),0);
    const pdf=await page.pdf({format:'A4'});

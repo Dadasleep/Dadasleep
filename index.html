@@ -79,9 +79,9 @@ html.landing-active body,html.login-active body{overflow-y:auto!important;height
 .profile-review .summary-val{display:block;text-align:right;max-width:100%;white-space:pre-wrap;}
 .profile-review h3{color:#526c52;font-size:17px;}
 .observation{border:0;min-width:0;margin-bottom:24px;}
-.observation legend{font-size:16px;font-weight:700;line-height:1.6;margin-bottom:8px;}
+.observation legend{font-family:'Tajawal',sans-serif;font-size:13px;font-weight:600;color:var(--soft-brown);line-height:1.6;margin-bottom:5px;}
 .observation small{display:block;color:var(--soft-brown);font-weight:400;}
-.observation label{display:flex;align-items:center;gap:9px;min-height:44px;padding:8px 12px;border:1px solid #e5ded3;border-radius:12px;margin-bottom:6px;cursor:pointer;font-size:15px;line-height:1.5;}
+.observation label{display:flex;align-items:center;gap:9px;min-height:44px;padding:8px 12px;border:1px solid #e5ded3;border-radius:12px;margin-bottom:6px;cursor:pointer;font-size:13px;font-weight:500;line-height:1.5;}
 .observation label:has(:checked){background:var(--sage-pale);border-color:var(--sage);}
 #surveyScreen .observation label input{width:17px;height:17px;flex:none;accent-color:#527651;margin:0;padding:0;}
 .survey-nav{display:flex;gap:12px;margin-top:24px;}
@@ -294,8 +294,8 @@ textarea{resize:vertical;min-height:76px;}
 .policy-text ul,.policy-text ol{padding-right:20px;margin-bottom:10px;}
 .policy-text li{font-size:14px;color:var(--warm-brown);line-height:1.85;margin-bottom:6px;}
 
-.arabic-clock{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) minmax(0,1.15fr) 32px;gap:5px;align-items:center;max-width:440px;}
-.arabic-clock select{min-width:0;padding:10px 3px;font-size:16px;}
+.arabic-clock{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) minmax(0,1.15fr) 32px;gap:4px;align-items:center;max-width:274px;}
+.arabic-clock select{min-width:0;padding:5px 2px;min-height:38px;font-size:16px;}
 .arabic-clock button,.compare-btn{border:0;border-radius:10px;background:var(--sage-pale);color:#385839;cursor:pointer;font:inherit;padding:7px;}
 .compare-btn{font-size:13px;font-weight:700;}
 .sleep-note{font-size:14px;line-height:1.8;margin:12px 0 20px;}
@@ -341,9 +341,34 @@ textarea{resize:vertical;min-height:76px;}
 .plan-step svg{flex:none;}
 .plan-step>div{min-width:0;}
 .plan-step strong{color:#416048;}
-.plan-step .reason{background:#f7f2e9;padding:10px 14px;border-radius:12px;margin-top:6px;}
 .draft-info{position:sticky;bottom:4px;background:#eef4ee;color:#36513a;padding:8px;border-radius:12px;margin:12px 0;font-size:14px;display:flex;align-items:center;justify-content:space-between;gap:8px;z-index:2;}
 .draft-info button{background:white;flex-shrink:0;}
+.wake-comparison{min-width:0;line-height:1.6}
+.wake-comparison h3{font-size:18px;color:#416048}
+.wake-comparison p,.wake-comparison small{display:block;color:#746454;font-size:13px}
+.wake-filter{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.wake-filter button{font:inherit;font-size:13px;border:0;background:var(--sage-pale);color:#375841;padding:8px 13px;border-radius:22px;cursor:pointer}
+.wake-filter button[aria-pressed=true]{background:#486c50;color:white}
+.wake-scroll{overflow-x:auto;margin:12px 0;border-radius:12px}
+.wake-scroll table{border-spacing:0;width:100%;font-size:14px;text-align:center}
+.wake-scroll td,.wake-scroll th{min-width:102px;padding:13px 8px;border-bottom:1px solid var(--sage-pale)}
+.wake-scroll th{background:#f1f6f0;color:#385839}
+.wake-scroll th:first-child{position:sticky;right:0;text-align:right;min-width:108px}
+.wake-scroll tbody td:nth-child(2){background:#fbf6ef}
+.wake-scroll td span{font-size:11px;color:#746454}
+.wake-scroll i{display:block;height:4px;background:#8aab8a;border-radius:4px;margin-top:6px}
+.wake-scroll td:nth-child(2) i{background:#c4956a}
+.consultant-view :is(#appScreen,#followupScreen,.plan-editor){font-size:13px}
+.consultant-view :is(.header-name,.section-title,.week-title,.week-notes-title,.day-summary-title){font-size:14px}
+.consultant-view :is(.sleep-title,.wake-comparison h3,.profile-review h3,.final-editor>h3,.plan-editor h2,.stat-value){font-size:15px}
+.consultant-view :is(.sleep-table,.wake-scroll table,.sleep-note,.plan-editor summary,.plan-editor input,.plan-editor textarea,.plan-editor select,.draft-info,.week-notes-readonly){font-size:13px}
+.consultant-view .plan-editor :is(textarea,input,select):focus{font-size:16px}
+.consultant-view .plan-editor textarea{line-height:1.7}
+.plan-paper .topic-note{background:#eef4ee;color:#384f3c;padding:13px 16px;margin:10px 0;border-radius:12px;border-inline-start:3px solid #8aab8a;break-inside:avoid;print-color-adjust:exact}
+.strategy-points{padding-inline-start:22px;margin-top:8px;list-style:disc}
+.strategy-points li{line-height:1.8;padding-inline-start:4px;margin-bottom:6px;white-space:pre-wrap;break-inside:avoid}
+.strategy-points li::marker{color:#527651}
+.plan-editor .strategy-point textarea{min-height:64px}
 </style>
 </head>
 <body>
@@ -1027,7 +1052,7 @@ const deleteClient  = async(code)=>{
 
 // UI
 const $=id=>document.getElementById(id);
-const showScreen=id=>{document.querySelectorAll('.screen').forEach(s=>{s.classList.remove('active');s.scrollTop=0;});const el=$(id);if(el){el.classList.add('active');el.scrollTop=0;}document.documentElement.classList.toggle('landing-active',id==='landingScreen');document.documentElement.classList.toggle('login-active',id==='loginScreen');};
+const showScreen=id=>{document.body.classList.toggle('consultant-view',!!user?.isConsultant);document.querySelectorAll('.screen').forEach(s=>{s.classList.remove('active');s.scrollTop=0;});const el=$(id);if(el){el.classList.add('active');el.scrollTop=0;}document.documentElement.classList.toggle('landing-active',id==='landingScreen');document.documentElement.classList.toggle('login-active',id==='loginScreen');};
 function goToLogin(){showScreen('loginScreen');}
 const WHATSAPP_LINK = 'https://wa.me/966559159424'; // ← غيّري الرقم هنا
 function openWhatsApp(){window.open(WHATSAPP_LINK,'_blank');}
@@ -1615,14 +1640,17 @@ const defaultBlocks=[
   ['follow','تفاصيل المتابعة','كيف نتواصل؟'],
   ['closing','كلمة أخيرة','رسالتك الختامية']
 ];
-const topicNames=['الرضاعة والتغذية','تقليل الرضعات الليلية','الساعة البيولوجية','ضغط النوم','الاحتياجات الحسية','التواصل والارتباط','بيئة النوم','روتين ما قبل النوم','الدخول في النوم','الاستيقاظات الليلية','القيلولات','محور مخصص'];
+const topicNames=['الرضاعة والتغذية','تقليل الرضعات الليلية','الساعة البيولوجية وضغط النوم','الاحتياجات الحسية','التواصل والارتباط','بيئة النوم','روتين ما قبل النوم','أسلوب التنويم','الاستيقاظات الليلية','القيلولات','محور مخصص'];
 const makeBlock=([key,title,hint])=>({key,title,hint,text:'',items:[]});
 const personalize=(s,plan)=>String(s||'').replaceAll('{الأم}',()=>plan.mom||'').replaceAll('{الطفل}',()=>plan.child||'طفلك');
+function topicText(item){
+  return [item.text,item.reason].filter(value=>value?.trim()).join('\n\n');
+}
 function visibleBlocks(plan){
   return (plan?.blocks||[]).filter(b=>!b.off).map(b=>({
     key:b.key,title:b.title,text:b.text.trim(),
     items:b.items.filter(item=>!item.off&&(item.text.trim()||item.reason?.trim()||item.time||item.duration?.trim()))
-      .map(({off,...item})=>item)
+      .map(({off,...item})=>b.key==='topics'?{text:topicText(item)}:item)
   })).filter(b=>b.text||b.items.length);
 }
 function dial(time){
@@ -1636,10 +1664,16 @@ function dial(time){
 }
 function blockPaper(b,i,plan){
   const text=value=>safeText(personalize(value,plan));
+  if(b.key==='strategy'){
+    const points=b.items.map(item=>`<li>${text(item.text)}</li>`).join('');
+    return `<section><h2><b>${i+1}</b> ${text(b.title)}</h2>
+      ${b.text?`<p>${text(b.text)}</p>`:''}
+      ${points?`<ul class="strategy-points">${points}</ul>`:''}</section>`;
+  }
   return `<section><h2><b>${i+1}</b> ${text(b.title)}</h2><p>${text(b.text)}</p>
-    ${b.items.map(item=>`<div class="plan-step">${dial(item.time)}<div><strong>${text(item.title)}</strong>
+    ${b.items.map(item=>b.key==='topics'?`<p class="topic-note">${text(topicText(item))}</p>`:`<div class="plan-step">${dial(item.time)}<div><strong>${text(item.title)}</strong>
       ${item.time?` · ${formatTime12(item.time)}`:''}${item.duration?' · '+text(item.duration):''}
-      <p>${text(item.text)}</p>${item.reason?`<p class="reason">ليش هذا مهم؟ ${text(item.reason)}</p>`:''}</div></div>`).join('')}
+      <p>${text(item.text)}</p></div></div>`).join('')}
     ${b.key==='schedule'&&b.items.length?'<small>الأوقات تقريبية ونعدّلها حسب استجابة طفلك وظروف يومكم.</small>':''}</section>`;
 }
 let dirtyPlan=null;
@@ -1663,7 +1697,7 @@ function planPaper(plan,result){
     ${result?.rows?.length?`<section class="final-result"><h2>رحلتنا في الأرقام</h2>
       <p>المتوسط قبل الخطة وفي ${safeText(result.week)}</p>
       <table><thead><tr><th>المؤشر</th><th>قبل الخطة</th><th>عند الختام</th></tr></thead><tbody>${resultRows(result.rows)}</tbody></table>
-      <small>الأرقام بين قوسين تبيّن عدد السجلات المستخدمة.</small></section>`:''}
+      <small>الرقم بين قوسين يوضّح عدد الأيام أو الليالي اللي حسبنا منها كل متوسط. مثلًا (٥) بجانب نوم الليل يعني خمس ليالٍ.</small></section>`:''}
     ${!sections.length&&!result?.rows?.length?'<p>ستظهر خطتك هنا بعد مشاركتها من المستشارة.</p>':''}
   </article>`;
 }
@@ -1733,6 +1767,13 @@ async function openPlan(client){
     age:saved?.age||(survey.birthDate?calcBabyAge(survey.birthDate):''),
     blocks:saved?.blocks?structuredClone(saved.blocks):defaultBlocks.map(makeBlock)
   };
+  for(const block of model.blocks.filter(b=>b.key==='topics')){
+    for(const item of block.items){
+      item.text=topicText(item);
+      delete item.reason;
+      item.title=item.title==='الدخول في النوم'?'أسلوب التنويم':item.title||'محور مخصص';
+    }
+  }
   for(const def of defaultBlocks){
     if(!model.blocks.some(b=>b.key===def[0]))model.blocks.push({...makeBlock(def),off:true});
   }
@@ -1834,25 +1875,40 @@ async function openPlan(client){
       part.open=expanded.has(b);
       part.ontoggle=()=>{if(part.isConnected)part.open?expanded.add(b):expanded.delete(b);};
       field(part,b,'title','عنوان القسم');
-      field(part,b,'text',b.hint||defaultBlocks.find(d=>d[0]===b.key)?.[2]||'النص','area',b.key);
+      field(part,b,'text',b.key==='strategy'?'مقدمة اختيارية قبل النقاط':b.hint||defaultBlocks.find(d=>d[0]===b.key)?.[2]||'النص','area',b.key);
       const schedule=b.key==='schedule';
+      const strategy=b.key==='strategy';
+      let point=0;
       for(const item of b.items){
-        if(item.off){button(part,'استرجاع '+item.title,()=>item.off=false);continue;}
+        if(item.off){button(part,'استرجاع '+(strategy?'نقطة '+item.text.slice(0,28):item.title),()=>item.off=false);continue;}
         const row=document.createElement('div');row.className='plan-item';part.append(row);
-        field(row,item,'title',schedule?'الفترة':'المحور');
-        if(schedule){
+        if(strategy){
+          row.classList.add('strategy-point');
+          field(row,item,'text','النقطة '+(++point),'area');
+        }else if(schedule){
+          field(row,item,'title','الفترة');
           field(row,item,'time','وقت تقريبي (اختياري)','time');
           field(row,item,'duration','المدة أو التوقيت النسبي');
-        }else field(row,item,'reason','ليش هذا مهم؟','area');
-        field(row,item,'text',schedule?'ملاحظات':'التذكير أو الخطوة المقترحة','area');
+          field(row,item,'text','ملاحظات','area');
+        }else{
+          field(row,item,'text',item.title,'area');
+        }
         controls(row,b.items,item);
       }
       if(b.key==='topics'){
+        const hint=document.createElement('p');
+        hint.className='sleep-note';hint.textContent='اسم المحور لكِ فقط. تظهر التفاصيل للأم في مربع مظلّل بدون عنوان.';
+        part.append(hint);
         const select=document.createElement('select');
         select.setAttribute('aria-label','اختيار المحور');
         topicNames.forEach(t=>select.add(new Option(t,t)));part.append(select);
-        button(part,'＋ إضافة محور',()=>b.items.push({title:select.value,text:'',reason:''}));
+        button(part,'＋ إضافة محور',()=>b.items.push({title:select.value,text:''}));
       }
+      if(strategy)button(part,'＋ إضافة نقطة',()=>{
+        b.items.push({text:''});
+        expanded.add(b);
+        queueMicrotask(()=>list.querySelectorAll('.strategy-point textarea').item(point)?.focus());
+      });
       if(schedule)button(part,'＋ إضافة فترة',()=>b.items.push({title:'',time:'',duration:'',text:''}));
       controls(part,model.blocks,b);
     });
@@ -1880,9 +1936,9 @@ function addFinalResult(body,groups,client){
   const card=document.createElement('section');
   card.className='section-card final-editor';
   card.innerHTML=`<h3>نتيجة نهاية الاستشارة</h3>
-    <p class="sleep-note">اختاري أسبوع الختام. ستظهر المقارنة أدناه في «خطة طفلي» عند مشاركتها فقط.</p>
+    <p class="sleep-note">اختاري أسبوع الختام. تتم مشاركة «رحلتنا في الأرقام» فقط. جداول المقارنة ونوافذ الاستيقاظ تبقى لكِ وحدك.</p>
     <select aria-label="أسبوع الختام">${groups.slice(1).map((g,i)=>`<option value="${i+1}">${g.title}</option>`).join('')}</select>
-    <div></div><button class="btn-primary">مشاركة النتيجة مع الأم</button>
+    <div></div><button class="btn-primary">مشاركة «رحلتنا في الأرقام» مع الأم</button>
     <button class="store-back-btn">إخفاء النتيجة من الخطة</button><p role="status"></p>`;
   body.append(card);
   const select=card.querySelector('select'),preview=card.querySelector('div'),status=card.querySelector('p[role]');
@@ -2004,13 +2060,73 @@ async function renderSleep(code,count,follow){
 }
 function renderSummary(code){return renderSleep(code||viewingClient?.code||user?.code,Number(viewingClient?.days||user?.days||5),false);}
 function renderFollowupSummary(){return renderSleep(viewingClient?.code||user?.code,currentFollowupWeeks*7,true);}
+// Keep each window tied to its two actual clock readings.
+function wakeWindows(d){
+  const morning=clockMinutes(d.wakeTime),bed=clockMinutes(d.bedtime);
+  const naps=[];
+  for(const n of [1,2,3]){
+    const key='nap'+n,start=d[key+'Start'],end=d[key+'End'];
+    if(!start&&!end&&!(+d[key+'Duration']>0))continue;
+    if(n!==naps.length+1||d.noNaps)return null;
+    naps.push([clockMinutes(start),clockMinutes(end)]);
+  }
+  if(!naps.length&&!d.noNaps)return null;
+  const known=[morning,...naps.flat()].filter(Number.isFinite);
+  if(known.some((t,i)=>i&&t<=known[i-1]))return null;
+  const diff=(a,b)=>a==null||b==null?null:b-a;
+  const values={};
+  naps.forEach(([start],i)=>values[i?'gap'+i:'first']=diff(i?naps[i-1][1]:morning,start));
+  const last=naps.length?naps[naps.length-1][1]:morning;
+  if(last!=null&&bed!=null){
+    // A bedtime before the morning clock reading may belong to the next date.
+    const overnight=bed<last&&bed<(morning??720)&&bed<720;
+    const finish=bed+(overnight?1440:0);
+    if(finish>last&&finish-(morning??last)<1440)values[naps.length?'last':'whole']=finish-last;
+  }
+  return {count:naps.length,values};
+}
+function windowComparison(groups){
+  const root=document.createElement('section');
+  root.className='section-card wake-comparison';
+  root.innerHTML=`<h3>نوافذ الاستيقاظ</h3>
+    <p>متوسط الوقت المستيقظ قبل كل نومة</p>
+    <div class="wake-filter" role="group" aria-label="عدد القيلولات في اليوم"></div>
+    <div class="wake-scroll" tabindex="0"></div>
+    <small>التغيّر مقارنة بالمفكرة. العدد بين قوسين هو عدد الأيام المحتسبة لكل نافذة. الشرطة تعني أن الوقتين غير متوفرين معًا أو أن النافذة لا تنطبق.</small>`;
+  const filters=root.querySelector('.wake-filter'),scroll=root.querySelector('.wake-scroll');
+  const days=groups.map(g=>g.windows.filter(Boolean));
+  const counts=[...new Set(days.flat().map(w=>w.count))].sort();
+  const labels={first:'من الصباح إلى الأولى',gap1:'بين الأولى والثانية',gap2:'بين الثانية والثالثة',last:'من آخر قيلولة إلى نوم الليل',whole:'من الصباح إلى نوم الليل'};
+  function render(count){
+    const selected=days.map(rows=>rows.filter(r=>count===-1||r.count===count));
+    const keys=Object.keys(labels).filter(k=>selected.some(rows=>rows.some(r=>Number.isFinite(r.values[k]))));
+    for(const button of filters.children)button.setAttribute('aria-pressed',String(+button.value===count));
+    if(!keys.length){scroll.textContent='تظهر المقارنة عند تسجيل بداية نافذة ونهايتها.';return;}
+    scroll.innerHTML=`<table aria-label="متوسط نوافذ الاستيقاظ"><thead><tr><th scope="col">النافذة</th>${groups.map(g=>`<th scope="col">${g.title}</th>`).join('')}</tr></thead><tbody>
+      ${keys.map(k=>{
+        const cells=selected.map(rows=>{
+          const values=rows.map(r=>r.values[k]).filter(Number.isFinite);
+          return {n:values.length,avg:values.length?Math.round(values.reduce((a,b)=>a+b,0)/values.length):null};
+        });
+        const max=Math.max(...cells.map(c=>c.avg));
+        return `<tr><th scope="row">${labels[k]}</th>${cells.map(({n,avg},i)=>n?`<td>${minutesText(avg)} <span>(${n})</span>${i&&cells[0].n?`<small>${changes('window',avg,cells[0].avg)}</small>`:''}<i style="width:${100*avg/max}%"></i></td>`:'<td>—</td>').join('')}</tr>`;
+      }).join('')}</tbody></table>`;
+  }
+  if(counts.length>1)for(const count of [-1,...counts]){
+    const button=document.createElement('button');
+    button.textContent=count===-1?'كل الأيام':['بدون قيلولات','قيلولة واحدة','قيلولتان','٣ قيلولات'][count];
+    button.value=count;button.onclick=()=>render(count);filters.append(button);
+  }
+  render(-1);
+  return root;
+}
 function comparisonHTML(groups){
   const results=groups.map(g=>averages(g.rows));
   const overview=`<section class="section-card" style="overflow-x:auto"><h3 class="sleep-title">مقارنة المتوسطات</h3>
     <table class="sleep-table" style="min-width:${(groups.length+1)*92}px"><thead><tr><th>المؤشر</th>${groups.map(g=>`<th>${g.title}</th>`).join('')}</tr></thead>
     <tbody>${metrics.map(([key,label])=>`<tr><th>${label}</th>${results.map(r=>`<td>${metricText(key,r[key].mean)} <small>(${r[key].count})</small></td>`).join('')}</tr>`).join('')}</tbody></table></section>`;
   return statsNote+overview+metrics.map(([k,label])=>`<details class="section-card"><summary class="sleep-title">التغيّر في ${label}</summary>
-    <table class="sleep-table"><thead><tr><th>الفترة</th><th>المتوسط</th><th>عن المفكرة</th><th>عن السابق</th></tr></thead>
+    <table class="sleep-table"><thead><tr><th>الفترة</th><th>المتوسط</th><th>عن مفكرة النوم</th><th>عن الأسبوع السابق</th></tr></thead>
     <tbody>${groups.map((g,i)=>{
       const {mean,count}=results[i][k];
       return `<tr><th>${g.title}</th><td>${metricText(k,mean)} <small>(${count})</small></td><td>${i?changes(k,mean,results[0][k].mean):'—'}</td><td>${i>1?changes(k,mean,results[i-1][k].mean):'—'}</td></tr>`;
@@ -2029,6 +2145,9 @@ async function compareSleep(client){
     if(session!==user||!user?.isConsultant||panel.request!==ticket)return;
     const groups=[...periods(diary,false),...periods(follow,true)];
     body.innerHTML=comparisonHTML(groups);
+    const all=[diary,...groups.slice(1).map((_,i)=>follow.slice(i*7,i*7+7))];
+    const windows=groups.map((g,i)=>({title:g.title,windows:all[i].map(d=>d?wakeWindows(d):null)}));
+    body.querySelector('.section-card').after(windowComparison(windows));
     addFinalResult(body,groups,client);
   }catch{body.textContent='تعذّر تحميل المقارنة. ارجعي للعملاء وحاولي مجددًا.';}
 }
@@ -2393,7 +2512,7 @@ async function viewSurveyAsync(code,name){
     return content?`<div class="section-card">${title?`<h3>${title}</h3>`:''}${content}</div>`:'';
   }
   $('tab-log').innerHTML=`<div class="profile-review" style="padding:8px 0">
-    <h2 style="font-size:17px;margin-bottom:14px">📋 ملف ${profileEscape(name)}</h2>
+    <h2 style="font-size:15px;margin-bottom:14px">📋 ملف ${profileEscape(name)}</h2>
     ${reviewCard('',fields)}
     ${reviewCard('🍃 الحسّيات',answers(observations.sensory))}
     ${reviewCard('🌻 طباع الطفل',[...answers(observations.temperament),['مزاج اليوم',s.mood],['وصف الطباع',s.personalityDesc],['طباع الطفل (إجابة سابقة)',s.personality]])}
