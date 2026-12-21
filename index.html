@@ -369,6 +369,25 @@ textarea{resize:vertical;min-height:76px;}
 .strategy-points li{line-height:1.8;padding-inline-start:4px;margin-bottom:6px;white-space:pre-wrap;break-inside:avoid}
 .strategy-points li::marker{color:#527651}
 .plan-editor .strategy-point textarea{min-height:64px}
+.topic-entry{break-inside:avoid;margin-top:16px}
+.topic-entry h4{font-size:16px;color:#3d5d43;break-after:avoid}
+.profile-bar{position:sticky;top:0;z-index:4;background:var(--cream);padding:10px 0;display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:14px}
+.profile-bar small{display:block;color:#48634c}
+.profile-bar button{flex:none;min-height:40px}
+.calendar-note{white-space:pre-line;line-height:1.9;color:#405e47;font-size:14px;margin-bottom:12px}
+.calendar-note:empty{display:none}
+#datePanel{margin:auto;border:0;border-radius:20px;color:inherit;width:min(94%,470px)}
+#datePanel::backdrop{background:#42352c66}
+#datePanel input,#newDates input{min-width:0;margin:5px 0}
+#datePanel label,#newDates label{min-width:0}
+#datePanel .btn-primary{margin-top:12px}
+#tab-case{max-width:740px;margin:auto;overflow-wrap:anywhere}
+#tab-case caption{padding:10px 0;text-align:right;color:#47654a}
+#tab-case table{margin:10px 0}
+#tab-case textarea{margin:8px 0}
+#tab-case summary{cursor:pointer;font-weight:700}
+#tab-case .section-card{padding:14px}
+.client-card>div:first-child{min-width:110px}
 </style>
 </head>
 <body>
@@ -659,9 +678,10 @@ textarea{resize:vertical;min-height:76px;}
 <div id="surveyScreen" class="screen">
   <div class="survey-hero">
     <h1>رحلة النوم 🌙</h1>
-    <p>قبل نبدأ رحلتنا، احتاج بعض المعلومات عن طفلك</p>
+    <p>تُحفظ إجاباتك تلقائيًا وتقدر المستشارة تراجعها أثناء التعبئة. اضغطي «إرسال» عند الانتهاء.</p>
   </div>
   <div class="survey-body">
+    <div class="profile-bar"><div><strong id="surveyPercent"></strong><small id="profileState" role="status"></small></div><button id="profileExit" class="compare-btn">حفظ وخروج</button></div>
     <div class="survey-progress" id="surveyProgress"></div>
     <div class="survey-section active" id="sec1">
       <div class="section-header"><h2>👶 تعريف بالأم والطفل</h2><p>معلومات أساسية</p></div>
@@ -840,6 +860,7 @@ textarea{resize:vertical;min-height:76px;}
     <div class="home-welcome" id="homeWelcome">أهلاً! 💛</div>
   </div>
   <div class="home-body">
+    <div class="calendar-note section-card" id="homeDates" hidden></div>
     <div class="home-card" onclick="goToProfile()">
       <div class="home-card-icon">👶🏻</div>
       <div style="flex:1"><div class="home-card-title">ملف الطفل</div><div class="home-card-sub">معلومات الطفل وأسئلة التقييم</div></div>
@@ -867,6 +888,7 @@ textarea{resize:vertical;min-height:76px;}
 
 <div class="screen" id="planScreen"></div>
 <!-- APP (DIARY) -->
+<dialog id="datePanel" class="modal"></dialog>
 <div id="appScreen" class="screen">
   <div class="app-header">
     <button class="header-back" onclick="goHome()">← رئيسية</button>
@@ -887,6 +909,7 @@ textarea{resize:vertical;min-height:76px;}
     <div class="summary-grid" id="summaryStats"></div>
     <div id="summaryDays"></div>
   </div>
+  <div id="tab-case" class="tab-content"></div>
   <div id="tab-comparison" class="tab-content"></div>
   <div id="tab-clients" class="tab-content">
     <div class="backup-banner">
@@ -936,6 +959,7 @@ textarea{resize:vertical;min-height:76px;}
       </div>
       <input type="hidden" id="newClientDays" value="3">
     </div>
+    <div id="newDates"></div>
     <button class="btn-primary" onclick="addClient()">إضافة العميلة</button>
     <button class="modal-close-btn" onclick="closeAddClientModal()">إلغاء</button>
   </div>
@@ -1184,6 +1208,7 @@ async function loginConsultant(){
 }
 async function logout(){
   $('planScreen').replaceChildren();
+  $('tab-case').replaceChildren();$('datePanel').close();$('datePanel').replaceChildren();
   $('tab-comparison').replaceChildren();
   $('clientsList').replaceChildren();
   $('consultantNavTab').style.display='none';
@@ -1217,7 +1242,7 @@ onAuthStateChanged(auth, async (fbUser)=>{
       return;
     }
     const data=snap.data();
-    user={name:data?.name||'',code,days:Number(data?.days)||5,isConsultant:false};
+    user={name:data?.name||'',code,diaryStart:data.diaryStart,followStart:data.followStart,callDate:data.callDate,callTime:data.callTime,days:Number(data?.days)||5,isConsultant:false};
     viewingClient=null;
     currentDay=1;
     showHome();
@@ -1335,19 +1360,96 @@ function updateSurveyControls(){
 }
 async function startSurvey(){
   const profileUser=user,code=profileUser?.code;if(!code||surveySavePending)return;
+  clearTimeout(surveyDraft?.timer);surveyDraft=null;
+  $('profileState').textContent='جاري التحميل…';
   const version=++surveyLoadVersion;surveyLoadedCode=null;surveyLoadedUser=null;surveyInitialValues=null;surveyLoading=true;
   showScreen('surveyScreen');surveySection=0;renderProgress();showSec(0);fillSurvey();updateSurveyControls();
   try{
     const data=await loadSurvey(code,true);
     if(version!==surveyLoadVersion||user!==profileUser)return;
     fillSurvey(data||{});surveyInitialValues=data?collectSurvey():null;surveyLoadedCode=code;surveyLoadedUser=profileUser;
-  }catch{if(version===surveyLoadVersion&&user===profileUser)alert('تعذر تحميل ملف الطفل. يرجى العودة والمحاولة مجددًا قبل الحفظ.');}
+    const count=sections().length;
+    surveyDraft={version,session:user,dirty:false,rev:0,done:Math.min(count,Math.max(0,Number(data?.profileDone)||0))};
+    surveySection=data?.profilePending&&sections()[data.profileStep]?Number(data.profileStep):0;
+    $('profileState').textContent=data?.profilePending?'تابعي من آخر قسم حفظتيه':data?.profileDone===count?'تم إرسال الملف':'تُحفظ إجاباتك تلقائيًا';
+    showSec(surveySection);
+  }catch{if(version===surveyLoadVersion&&user===profileUser){$('profileState').textContent='تعذّر التحميل';alert('تعذر تحميل ملف الطفل. يرجى العودة والمحاولة مجددًا قبل الحفظ.');}}
   finally{if(version===surveyLoadVersion){surveyLoading=false;updateSurveyControls();}}
 }
-function renderProgress(){$('surveyProgress').innerHTML=[...document.querySelectorAll('.survey-section')].map((_,i)=>`<div class="progress-dot ${i<surveySection?'done':i===surveySection?'active':''}"></div>`).join('');}
-function showSec(n){document.querySelectorAll('.survey-section').forEach((s,i)=>s.classList.toggle('active',i===n));renderProgress();const sc=$('surveyScreen');if(sc)sc.scrollTop=0;}
-function nextSection(){if(surveySection<document.querySelectorAll('.survey-section').length-1){surveySection++;showSec(surveySection);}}
-function prevSection(){if(surveySection>0){surveySection--;showSec(surveySection);}}
+let surveyDraft=null;
+const sections=()=>[...document.querySelectorAll('.survey-section')];
+function currentProfile(d){
+  return !!d&&d===surveyDraft&&d.session===user&&d.version===surveyLoadVersion&&surveyLoadedCode===user?.code;
+}
+function profileChanges(values){
+  return surveyInitialValues?Object.fromEntries(Object.entries(values).filter(([key,value])=>JSON.stringify(value)!==JSON.stringify(surveyInitialValues[key]))):values;
+}
+function renderProgress(){
+  const list=sections(),done=surveyDraft?.done||0;
+  $('surveyProgress').innerHTML=list.map((_,i)=>`<div class="progress-dot ${i===surveySection?'active':i<done?'done':''}"></div>`).join('');
+  $('surveyPercent').textContent=`القسم ${surveySection+1} من ${list.length} · أنجزتِ ${Math.round(100*done/list.length)}٪ من الأقسام`;
+}
+async function flushProfile(d){
+  if(!currentProfile(d))return false;
+  clearTimeout(d.timer);
+  if(d.pending)return d.pending;
+  if(!d.dirty)return true;
+  d.pending=(async()=>{
+    while(currentProfile(d)&&d.dirty){
+      const values=collectSurvey(),rev=d.rev;
+      $('profileState').textContent='جاري الحفظ…';
+      try{
+        await saveSurvey(d.session.code,{...profileChanges(values),profileStep:surveySection,profileDone:d.done,profilePending:true});
+      }catch{
+        if(currentProfile(d))$('profileState').textContent='تعذّر الحفظ. أعيدي المحاولة قبل الخروج.';
+        return false;
+      }
+      if(!currentProfile(d))return false;
+      surveyInitialValues=values;
+      d.dirty=rev!==d.rev;
+    }
+    if(currentProfile(d))$('profileState').textContent='تم حفظ تقدمك تلقائيًا';
+    return currentProfile(d);
+  })();
+  try{return await d.pending;}finally{d.pending=null;}
+}
+function queueProfile(){
+  const d=surveyDraft;
+  if(!currentProfile(d)||surveyLoading||surveySavePending)return;
+  d.dirty=true;d.rev++;
+  $('profileState').textContent='بانتظار الحفظ…';
+  clearTimeout(d.timer);d.timer=setTimeout(()=>flushProfile(d),700);
+}
+$('surveyScreen').addEventListener('input',queueProfile);
+$('surveyScreen').addEventListener('change',queueProfile);
+$('surveyScreen').addEventListener('click',e=>{if(e.target.closest('.radio-option'))queueProfile();});
+window.addEventListener('beforeunload',e=>{
+  if(currentProfile(surveyDraft)&&surveyDraft.dirty){e.preventDefault();e.returnValue='';}
+});
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden&&surveyDraft?.dirty)flushProfile(surveyDraft);
+});
+async function exitProfile(){
+  const d=surveyDraft;
+  if(surveySavePending)return;
+  if(!currentProfile(d)){showHome();return;}
+  if(!d.dirty||await flushProfile(d)){
+    if(currentProfile(d)&&!d.dirty&&$('surveyScreen').classList.contains('active'))showHome();
+  }
+}
+$('profileExit').onclick=exitProfile;
+document.querySelector('#sec1 .btn-prev').onclick=exitProfile;
+function showSec(n){
+  sections().forEach((s,i)=>s.classList.toggle('active',i===n));
+  renderProgress();$('surveyScreen').scrollTop=0;
+}
+function moveSection(delta){
+  if(!currentProfile(surveyDraft)||surveySavePending||!sections()[surveySection+delta])return;
+  if(delta>0)surveyDraft.done=Math.max(surveyDraft.done,surveySection+1);
+  surveySection+=delta;showSec(surveySection);queueProfile();
+}
+function nextSection(){moveSection(1);}
+function prevSection(){moveSection(-1);}
 function selectRadio(gid,el,val){
   document.querySelectorAll(`#${gid} .radio-option`).forEach(o=>o.classList.remove('selected'));el.classList.add('selected');
   if(gid==='rg_otherKids')$('otherKidsDetail').style.display=val==='نعم'?'block':'none';
@@ -1380,12 +1482,16 @@ async function submitSurvey(){
   if(surveySavePending)return;
   if(surveyLoading||!user?.code||surveyLoadedCode!==user.code||surveyLoadedUser!==user){alert('يرجى تحميل ملف الطفل قبل الحفظ');return;}
   const profileUser=user,code=profileUser.code,version=surveyLoadVersion,values=collectSurvey();
-  // Omit unchanged fields so an unrelated edit cannot replace historical or concurrently updated answers.
-  const changes=surveyInitialValues?Object.fromEntries(Object.entries(values).filter(([key,value])=>JSON.stringify(value)!==JSON.stringify(surveyInitialValues[key]))):values;
+  const draft=surveyDraft;
+  clearTimeout(draft.timer);
   surveySavePending=true;updateSurveyControls();
   try{
-    await saveSurvey(code,changes);
+    if(draft.pending)await draft.pending;
+    if(!currentProfile(draft))return;
+    await saveSurvey(code,{...profileChanges(values),profilePending:false,profileDone:sections().length,profileStep:0});
     if(version===surveyLoadVersion&&user===profileUser){
+      draft.dirty=false;draft.done=sections().length;
+      renderProgress();
       surveyInitialValues=values;
       if($('surveyScreen').classList.contains('active'))showHome();
     }
@@ -1394,7 +1500,7 @@ async function submitSurvey(){
 }
 
 // HOME
-function showHome(){showScreen('homeScreen');$('homeWelcome').textContent=`أهلاً ${user.name}! 💛`;}
+function showHome(){displaySchedule();showScreen('homeScreen');$('homeWelcome').textContent=`أهلاً ${user.name}! 💛`;}
 function goToProfile(){return startSurvey();}
 function goHome(){user?.isConsultant?enterConsultantApp():showHome();}
 
@@ -1416,6 +1522,7 @@ async function goToFollowup(){
   // ضروري لأن قواعد الأمان الجديدة لا تسمح للعميلة بقراءة كل المجموعة)
   const clientSnap=await getDoc(doc(db,'clients',code));
   const clientData=clientSnap.exists()?clientSnap.data():null;
+  if(clientData)Object.assign(viewingClient||user,{followStart:clientData.followStart,diaryStart:clientData.diaryStart,callDate:clientData.callDate,callTime:clientData.callTime});
   currentFollowupWeeks=clientData?.followupWeeks||2;
   console.log('📂 [goToFollowup] followupWeeks من Firestore:', clientData?.followupWeeks, '→ سيُستخدم:', currentFollowupWeeks, '| كامل clientData:', JSON.stringify(clientData));
   // بناء الشاشة
@@ -1434,7 +1541,7 @@ function buildFuDaySelector(week){
     const globalDay=(week-1)*7+i;
     const c=document.createElement('button');
     c.className='day-chip'+(week===1&&i===1?' active':'');
-    c.textContent=`اليوم ${globalDay}`;
+    c.textContent=dayName(globalDay,true);
     c.dataset.week=week;c.dataset.day=i;
     c.onclick=()=>fuSelectDay(week,i,globalDay,c);
     sel.appendChild(c);
@@ -1650,7 +1757,7 @@ function visibleBlocks(plan){
   return (plan?.blocks||[]).filter(b=>!b.off).map(b=>({
     key:b.key,title:b.title,text:b.text.trim(),
     items:b.items.filter(item=>!item.off&&(item.text.trim()||item.reason?.trim()||item.time||item.duration?.trim()))
-      .map(({off,...item})=>b.key==='topics'?{text:topicText(item)}:item)
+      .map(({off,...item})=>b.key==='topics'?{title:item.title||'',text:topicText(item)}:item)
   })).filter(b=>b.text||b.items.length);
 }
 function dial(time){
@@ -1671,7 +1778,7 @@ function blockPaper(b,i,plan){
       ${points?`<ul class="strategy-points">${points}</ul>`:''}</section>`;
   }
   return `<section><h2><b>${i+1}</b> ${text(b.title)}</h2><p>${text(b.text)}</p>
-    ${b.items.map(item=>b.key==='topics'?`<p class="topic-note">${text(topicText(item))}</p>`:`<div class="plan-step">${dial(item.time)}<div><strong>${text(item.title)}</strong>
+    ${b.items.map(item=>b.key==='topics'?`<div class="topic-entry">${item.title?`<h4>${text(item.title)}</h4>`:''}<p class="topic-note">${text(topicText(item))}</p></div>`:`<div class="plan-step">${dial(item.time)}<div><strong>${text(item.title)}</strong>
       ${item.time?` · ${formatTime12(item.time)}`:''}${item.duration?' · '+text(item.duration):''}
       <p>${text(item.text)}</p></div></div>`).join('')}
     ${b.key==='schedule'&&b.items.length?'<small>الأوقات تقريبية ونعدّلها حسب استجابة طفلك وظروف يومكم.</small>':''}</section>`;
@@ -1798,7 +1905,7 @@ async function openPlan(client){
         const target=version;
         info.textContent='جاري حفظ المسودة…';
         try{
-          await setDoc(doc(db,'planDrafts',code),{model:structuredClone(model),updated:new Date().toISOString()});
+          await setDoc(doc(db,'planDrafts',code),{model:structuredClone(model),updated:new Date().toISOString()},{merge:true});
         }catch{
           info.textContent='لم تُحفظ المسودة. أعيدي المحاولة قبل المغادرة.';
           return false;
@@ -1891,18 +1998,19 @@ async function openPlan(client){
           field(row,item,'duration','المدة أو التوقيت النسبي');
           field(row,item,'text','ملاحظات','area');
         }else{
-          field(row,item,'text',item.title,'area');
+          field(row,item,'title','عنوان المحور');
+          field(row,item,'text','تفاصيل المحور','area');
         }
         controls(row,b.items,item);
       }
       if(b.key==='topics'){
         const hint=document.createElement('p');
-        hint.className='sleep-note';hint.textContent='اسم المحور لكِ فقط. تظهر التفاصيل للأم في مربع مظلّل بدون عنوان.';
+        hint.className='sleep-note';hint.textContent='يظهر عنوان المحور للأم وتحته التفاصيل في إطار مظلّل واحد.';
         part.append(hint);
         const select=document.createElement('select');
         select.setAttribute('aria-label','اختيار المحور');
         topicNames.forEach(t=>select.add(new Option(t,t)));part.append(select);
-        button(part,'＋ إضافة محور',()=>b.items.push({title:select.value,text:''}));
+        button(part,'＋ إضافة محور',()=>b.items.push({title:select.value==='محور مخصص'?'':select.value,text:''}));
       }
       if(strategy)button(part,'＋ إضافة نقطة',()=>{
         b.items.push({text:''});
@@ -2052,7 +2160,7 @@ async function renderSleep(code,count,follow){
     days.innerHTML=statsNote+groups.map(({title,rows},i)=>{
       const cards=rows.map((r,j)=>{
         const index=i*7+j,d=data[index];
-        return d?buildDaySummaryCard(index+1,d,r):'';
+        return d?buildDaySummaryCard(index+1,d,r,follow):'';
       }).join('');
       return (follow?`<h3 class="sleep-title">${title}</h3><div class="summary-grid">${statsGrid(rows)}</div>`:'')+(cards||emptyState());
     }).join('');
@@ -2295,7 +2403,7 @@ function buildDaySelector(code){
   const days=viewingClient?.days||user?.days||5;
   for(let i=1;i<=days;i++){
     const c=document.createElement('button');c.className='day-chip'+(i===currentDay?' active':'');
-    c.textContent=`اليوم ${i}`;c.onclick=()=>switchDay(i,code);sel.appendChild(c);
+    c.textContent=dayName(i);c.onclick=()=>switchDay(i,code);sel.appendChild(c);
   }
 }
 async function switchDay(day,code){currentDay=day;document.querySelectorAll('#daySelector .day-chip').forEach((c,i)=>c.classList.toggle('active',i+1===day));await loadDayForm(day,code);}
@@ -2427,7 +2535,7 @@ async function saveFuDay(){
 }
 
 // SUMMARY
-function buildDaySummaryCard(day,d,r){
+function buildDaySummaryCard(day,d,r,follow){
   const warnings=[];
   const escape=value=>{const el=document.createElement('span');el.textContent=value;return el.innerHTML;};
   if(r.naps.invalid)warnings.push('قيلولات ناقصة أو متداخلة، لم تُحسب');
@@ -2435,7 +2543,7 @@ function buildDaySummaryCard(day,d,r){
   else if(d.bedtime&&!r.span)warnings.push('راجعي وقت الاستيقاظ صباح اليوم التالي');
   else if(r.span&&!r.net)warnings.push('دقائق اليقظة غير مسجلة أو تحتاج مراجعة');
   return `<div class="day-summary-card">
-    <div class="day-summary-title">📅 اليوم ${day}</div>
+    <div class="day-summary-title">📅 ${dayName(day,follow)}</div>
     ${warnings.map(w=>`<p class="sleep-note">${w}</p>`).join('')}
     ${rowHTML('☀️ الاستيقاظ',formatTime12(d.wakeTime))}
     ${rowHTML('نوم النهار',minutesText(r.day))}
@@ -2457,6 +2565,143 @@ function buildDaySummaryCard(day,d,r){
 const emptyState=()=>'<div class="empty-state"><div class="empty-icon">📋</div><div class="empty-text">لا توجد بيانات بعد</div></div>';
 
 // CLIENTS
+function shiftDate(start,days){
+  if(!/^\d{4}-\d\d-\d\d$/.test(start))return '';
+  const date=new Date(start+'T00:00:00Z');
+  if(!Number.isFinite(date.valueOf()))return '';
+  date.setUTCDate(date.getUTCDate()+days);
+  return date.toISOString().slice(0,10);
+}
+function calendarDate(iso,offset=0){
+  const value=shiftDate(iso,offset);
+  return value?new Date(value+'T00:00:00Z').toLocaleDateString('ar-SA-u-ca-gregory-nu-latn',{weekday:'long',day:'numeric',month:'short',timeZone:'UTC'}):'';
+}
+function dayName(n,follow=false,client=viewingClient||user){
+  const date=calendarDate(follow?client?.followStart:client?.diaryStart,n-1);
+  return 'اليوم '+n+(date?' · '+date:'');
+}
+function scheduleText(c){
+  const first=calendarDate(c.diaryStart),last=calendarDate(c.diaryStart,Number(c.days||5)-1);
+  const call=calendarDate(c.callDate),start=calendarDate(c.followStart);
+  return [first&&'المفكرة من '+first+' إلى '+last,call&&'المكالمة يوم '+call+(c.callTime?'، '+formatTime12(c.callTime):''),start&&'بداية المتابعة يوم '+start].filter(Boolean).join('\n');
+}
+function dateFields(root,c={}){
+  root.innerHTML=`<div class="form-group"><label>بداية المفكرة<input type="date" name="diaryStart"></label>
+    <small>نقترح الأحد. يمكنك تعديل كل موعد حسب ظروف العائلة.</small></div>
+    <div class="row-2"><label>تاريخ المكالمة<input type="date" name="callDate"></label><label>وقت المكالمة بتوقيت السعودية<input type="time" name="callTime"></label></div>
+    <label>بداية المتابعة<input type="date" name="followStart"></label><p class="calendar-note"></p>`;
+  const inputs=[...root.querySelectorAll('input')];
+  for(const input of inputs)input.value=c[input.name]||'';
+  const [start,call,,follow]=inputs;
+  function read(){return Object.fromEntries(inputs.map(input=>[input.name,input.value]));}
+  function update(){root.querySelector('p').textContent=scheduleText({...read(),days:c.days||Number($('newClientDays').value)});}
+  let previous=start.value;
+  start.onchange=()=>{
+    if(!call.value||call.value===shiftDate(previous,6))call.value=shiftDate(start.value,6);
+    if(!follow.value||follow.value===shiftDate(previous,7))follow.value=shiftDate(start.value,7);
+    previous=start.value;
+  };
+  root.onchange=update;
+  root.readDates=read;root.updateDates=update;update();
+}
+function validDates(d,days){
+  if((d.callTime&&!d.callDate)||(d.diaryStart&&d.callDate&&d.callDate<=shiftDate(d.diaryStart,days-1))||
+    (d.followStart&&d.followStart<(d.callDate||shiftDate(d.diaryStart,days)))){
+    alert('راجعي ترتيب المواعيد. المكالمة بعد المفكرة والمتابعة تبدأ من يوم المكالمة أو بعده.');return false;
+  }
+  return true;
+}
+function displaySchedule(){
+  const el=$('homeDates');
+  el.textContent=scheduleText(user||{});el.hidden=!el.textContent;
+  if(user?.diaryStart){
+    const last=shiftDate(user.diaryStart,(user.days||5)-1);
+    el.textContent+='\nصباح '+calendarDate(last,1)+' سجّلي وقت الاستيقاظ النهائي في آخر يوم بالمفكرة.';
+  }
+}
+async function editDates(client){
+  if(!user?.isConsultant)return;
+  const session=user,box=$('datePanel');
+  box.innerHTML='<h2 class="sleep-title"></h2><div></div><small>تغيير الموعد يغيّر تواريخ الأيام المعروضة حتى للسجلات السابقة، وتبقى إجابات كل يوم مرتبطة برقمه.</small><button class="btn-primary">حفظ المواعيد</button><button class="modal-close-btn">إلغاء</button>';
+  box.querySelector('h2').textContent='مواعيد '+client.name;
+  const form=box.querySelector('div');dateFields(form,client);
+  const [save,cancel]=box.querySelectorAll('button');
+  cancel.onclick=()=>box.close();
+  save.onclick=async()=>{
+    const dates=form.readDates();
+    if(user!==session||!validDates(dates,client.days||5))return;
+    save.disabled=true;
+    try{
+      await setDoc(doc(db,'clients',client.code),dates,{merge:true});
+      if(session!==user)return;
+      if(viewingClient?.code===client.code)Object.assign(viewingClient,dates);
+      box.close();await renderClients();
+    }catch{alert('تعذّر حفظ المواعيد. حاولي مجددًا.');}finally{save.disabled=false;}
+  };
+  box.showModal();
+}
+function caseCard(title,fields){
+  const rows=fields.filter(([,v])=>v!=null&&String(v).trim()).map(([key,v])=>rowHTML(safeText(key),safeText(v))).join('');
+  return rows?`<section class="section-card"><h3>${title}</h3>${rows}</section>`:'';
+}
+function napContext(data,client,follow){
+  return data.map((d,i)=>{
+    if(!d)return '';
+    const windows=wakeWindows(d),naps=napInfo(d);
+    const rows=[1,2,3].map(n=>{
+      const key='nap'+n, mood=[d[key+'Mood'],d[key+'MoodOther']].filter(Boolean).join(' · ');
+      const gap=windows?.values[n===1?'first':'gap'+(n-1)];
+      if(!mood&&!d[key+'Start']&&!d[key+'End']&&!naps.durations[n-1])return '';
+      const onset=numberOrNull(d[key+'Onset']);
+      return `<tr><th scope="row">${n}</th><td>${minutesText(gap)}</td><td>${safeText(mood||'—')}</td><td>${minutesText(onset)}</td><td>${minutesText(naps.durations[n-1])}</td></tr>`;
+    }).join('');
+    return rows?`<table class="sleep-table"><caption>${dayName(i+1,follow,client)}</caption>
+       <thead><tr><th>قيلولة</th><th>نافذة اليقظة</th><th>المزاج قبلها</th><th>الاستغراق</th><th>مدة النوم</th></tr></thead><tbody>${rows}</tbody></table>`:'';
+  }).join('')||'<p>لا توجد قيلولات مسجلة.</p>';
+}
+async function openCase(client){
+  if(!user?.isConsultant)return;
+  const session=user,code=client.code,panel=$('tab-case');
+  panel.innerHTML=`<button class="store-back-btn" onclick="showTab('clients')">→ العملاء</button><h2 class="sleep-title">ملخص حالة ${safeText(client.childName||client.name)}</h2><div>جاري التحميل…</div>`;
+  const body=panel.lastElementChild;
+  await showTab('case');
+  try{
+    const [survey,diary,follow,privateDoc]=await Promise.all([loadSurvey(code,true),readSleep(code,client.days||5,false),readSleep(code,7*(client.followupWeeks||2),true),getDoc(doc(db,'planDrafts',code))]);
+    if(!body.isConnected||user!==session)return;
+    const s=survey||{},notes=privateDoc.data()?.caseNotes||{};
+    const answers=questions=>questions.map(([key,title])=>{
+      const value=s[key];
+      return [title,Array.isArray(value)?[...value,value.includes('أخرى')&&s[key+'Other']].filter(Boolean).join('، '):value];
+    });
+    body.innerHTML=`<div class="profile-review">
+      <p class="calendar-note">${safeText(scheduleText(client))}</p>
+      <p class="sleep-note">${!survey?'لم تبدأ الأم تعبئة الملف بعد.':s.profilePending?'الملف قيد التعبئة · قد تتغير الإجابات.':'ملف الطفل'}</p>
+      ${caseCard('الطفل والأسرة',[['الأم',s.momName||client.name],['الطفل',s.babyName||client.childName],['العمر',s.birthDate&&calcBabyAge(s.birthDate)],['الصحة',s.healthDetail||s.health],['التطور',s.development],['التغذية',s.feeding],['عدد الرضعات',s.feedCount],['أحداث أخيرة',s.recentEvent]])}
+      ${caseCard('احتياج الأسرة',[['المشكلة',s.problems],['الهدف',s.goal],['ما جرّبته الأم',s.tried],['طريقة التنويم',s.sleepHow],['العودة للنوم',s.backToSleep],['ملاحظات',s.extra]])}
+      <section class="section-card"><h3>متوسطات المفكرة</h3><div class="summary-grid">${statsGrid(periods(diary,false)[0].rows)}</div><p class="sleep-note">الأرقام بين قوسين تبيّن عدد الأيام أو الليالي أو القيلولات المحتسبة.</p></section>
+      ${caseCard('الحسّيات',answers(observations.sensory))}
+      ${caseCard('طباع الطفل',[['وصف الأم',s.personalityDesc],['المزاج',s.mood],['وصف سابق',s.personality],...answers(observations.temperament)])}
+      <h3>نوافذ الاستيقاظ والمزاج قبل القيلولات</h3>
+      <details open class="section-card"><summary>المفكرة</summary>${napContext(diary,client,false)}</details>
+      <details class="section-card"><summary>المتابعة</summary>${napContext(follow,client,true)}</details>
+      <section class="section-card"><h3>ملاحظاتي الخاصة · لا تظهر للأم</h3>
+      <label>ملاحظات التحليل وأسئلة المكالمة<textarea id="caseQuestions"></textarea></label>
+      <label>ما اتفقنا عليه في المكالمة<textarea id="caseAgreement"></textarea></label>
+      <button class="btn-primary">حفظ ملاحظاتي الخاصة</button><p role="status"></p></section></div>`;
+    const questions=$('caseQuestions'),agreement=$('caseAgreement'),save=body.querySelector('button'),status=body.querySelector('[role=status]');
+    questions.value=notes.questions||'';agreement.value=notes.agreement||'';
+    body.oninput=()=>status.textContent='تغييرات غير محفوظة';
+    save.onclick=async()=>{
+      if(user!==session||!session.isConsultant)return;
+      save.disabled=questions.disabled=agreement.disabled=true;
+      try{
+        await setDoc(doc(db,'planDrafts',code),{caseNotes:{questions:questions.value,agreement:agreement.value}},{merge:true});
+        status.textContent='حُفظت ملاحظاتك الخاصة';
+      }catch{status.textContent='تعذّر الحفظ. حاولي مجددًا.';}
+      finally{save.disabled=questions.disabled=agreement.disabled=false;}
+    };
+  }catch{body.textContent='تعذّر تحميل ملخص الحالة. أعيدي المحاولة.';}
+}
 async function renderClients(){
   const el=$('clientsList');if(!el)return;
   el.innerHTML='<div class="empty-state"><div class="empty-icon">⏳</div><div class="empty-text">جاري التحميل…</div></div>';
@@ -2469,8 +2714,11 @@ async function renderClients(){
       <div onclick="viewClientAsync('${c.code}')" style="flex:1;cursor:pointer">
         <div style="font-size:15px;font-weight:700;color:var(--warm-brown)">${c.childName ? `${c.name} — ${c.childName}` : c.name}</div>
         <div style="font-size:11px;color:var(--soft-brown);margin-top:2px">كود: ${c.code} — ${c.days||5} أيام</div>
+        ${c.diaryStart?`<small>بداية المفكرة · ${calendarDate(c.diaryStart)}</small>`:''}
       </div>
       <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;justify-content:flex-end">
+        <button class="compare-btn case-link">ملخص الحالة</button>
+        <button class="compare-btn dates-link">المواعيد</button>
         <button class="compare-btn plan-link">خطة طفلي</button>
         <button class="compare-btn compare-link">مقارنة النوم</button>
         <button onclick="viewSurveyAsync('${c.code}','${c.name}')" style="background:var(--sage-pale);border:none;border-radius:8px;padding:5px 8px;color:var(--sage);font-size:12px;cursor:pointer;font-family:'Tajawal',sans-serif;font-weight:600">📋</button>
@@ -2479,6 +2727,8 @@ async function renderClients(){
         <button onclick="confirmDeleteAsync('${c.code}','${c.name}')" style="background:#fdeaea;border:none;border-radius:8px;padding:5px 8px;color:#c0392b;font-size:12px;cursor:pointer;font-family:'Tajawal',sans-serif;font-weight:600">🗑</button>
       </div>
     </div>`).join('');
+  el.querySelectorAll('.dates-link').forEach((btn,i)=>btn.onclick=()=>editDates(clients[i]));
+  el.querySelectorAll('.case-link').forEach((btn,i)=>btn.onclick=()=>openCase(clients[i]));
   el.querySelectorAll('.plan-link').forEach((btn,i)=>btn.onclick=()=>openPlan(clients[i]));
   el.querySelectorAll('.compare-link').forEach((btn,i)=>btn.onclick=()=>compareSleep(clients[i]));
 }
@@ -2512,7 +2762,7 @@ async function viewSurveyAsync(code,name){
     return content?`<div class="section-card">${title?`<h3>${title}</h3>`:''}${content}</div>`:'';
   }
   $('tab-log').innerHTML=`<div class="profile-review" style="padding:8px 0">
-    <h2 style="font-size:15px;margin-bottom:14px">📋 ملف ${profileEscape(name)}</h2>
+    <h2 style="font-size:15px;margin-bottom:14px">📋 ملف ${profileEscape(name)}${s.profilePending?' · قيد التعبئة':''}</h2>
     ${reviewCard('',fields)}
     ${reviewCard('🍃 الحسّيات',answers(observations.sensory))}
     ${reviewCard('🌻 طباع الطفل',[...answers(observations.temperament),['مزاج اليوم',s.mood],['وصف الطباع',s.personalityDesc],['طباع الطفل (إجابة سابقة)',s.personality]])}
@@ -2583,7 +2833,7 @@ async function openAddClientModal(){
   $('newClientName').value='';
   $('newClientChildName').value='';
   $('newClientCode').value='...جاري توليد الكود';
-  selectDays(3);
+  selectDays(5);dateFields($('newDates'));
   const al=$('addClientAlert');
   if(al){al.style.display='none';al.textContent='';}
   $('addClientModal').classList.add('open');
@@ -2604,20 +2854,21 @@ async function regenerateClientCode(){
 }
 function closeAddClientModal(){$('addClientModal').classList.remove('open');}
 function selectDays(n){
-  $('newClientDays').value=n;
+  $('newClientDays').value=n;$('newDates').updateDates?.();
   [3,5].forEach(d=>{const b=$(`days${d}btn`);if(b){b.style.background=d===n?'var(--sage)':'var(--cream)';b.style.color=d===n?'white':'var(--soft-brown)';b.style.borderColor=d===n?'var(--sage)':'#e8e0d5';}});
 }
 async function addClient(){
   const name=$('newClientName').value.trim(),childName=$('newClientChildName').value.trim(),code=$('newClientCode').value.trim().toUpperCase(),days=parseInt($('newClientDays').value)||3;
   const al=$('addClientAlert');
   if(!name||!code||code.startsWith('...')){showAlert(al,'يرجى إدخال اسم العميلة، وانتظار توليد الكود');return;}
+  const dates=$('newDates').readDates();if(!validDates(dates,days))return;
   const btn=document.querySelector('#addClientModal .btn-primary');
   btn.textContent='جاري الإضافة...';btn.disabled=true;
   try{
     // تأكيد أخير أن الكود لم يُستخدم (حماية من تعارض نادر بين فتح النافذة والحفظ)
     const existing=await getDoc(doc(db,'clients',code));
     if(existing.exists()){showAlert(al,'حدث تعارض بالكود، أعيدي فتح النافذة لتوليد كود جديد');return;}
-    await saveClient(code,{name,childName,code,days,followupWeeks:2,createdAt:new Date().toISOString()});
+    await saveClient(code,{name,childName,code,days,...dates,followupWeeks:2,createdAt:new Date().toISOString()});
     // إنشاء حساب Firebase Authentication لهذه العميلة عبر التطبيق الفرعي
     // (لا يؤثر على جلسة دخول المستشارة الحالية)
     await createUserWithEmailAndPassword(authSecondary,codeToEmail(code),codeToPassword(code));
@@ -2644,7 +2895,8 @@ async function enterConsultantApp(){
 
 // TABS
 async function showTab(tabId){
-  if(['clients','comparison'].includes(tabId)&&!user?.isConsultant)return;
+  if(['clients','comparison','case'].includes(tabId)&&!user?.isConsultant)return;
+  if(tabId!=='case')$('tab-case').replaceChildren();
   document.querySelectorAll('#appScreen .tab-content').forEach(t=>t.classList.remove('active'));
   document.querySelectorAll('#appScreen .nav-tab').forEach(t=>t.classList.remove('active'));
   $(`tab-${tabId}`)?.classList.add('active');

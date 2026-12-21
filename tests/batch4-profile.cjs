@@ -6,7 +6,7 @@ const path = require('node:path');
 const assert = require('node:assert/strict');
 const root = path.resolve(__dirname, '..');
 const mocks = `
-const collection=()=>({}),getDocs=async()=>({docs:[{data:()=>({name:'تجربة',code:'SLEEP',days:5,followupWeeks:3})}]});
+const collection=()=>({}),getDocs=async()=>({docs:[{data:()=>({name:'تجربة',code:'SLEEP',days:5,followupWeeks:3,...__fixture.docs['clients/SLEEP']})}]});
 window.__fixture={docs:{},writes:[],failRead:false,failWrite:false,readDelay:0,readGates:{},writeGate:null,writeAttempts:0};
 const initializeApp=()=>({}),getFirestore=()=>({}),getAuth=()=>({}),browserLocalPersistence={};
 const setPersistence=async()=>{},onAuthStateChanged=()=>{};
@@ -16,7 +16,7 @@ const setDoc=async(ref,data,options)=>{__fixture.writeAttempts++;if(__fixture.wr
 `;
 let html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 html = html.replace(/^import .*;\r?$/gm, '').replace('<script type="module">', '<script type="module">'+mocks)
-  .replace('</script>', `window.__sleep={wakeWindows,sleepDay,averages,periods,compareSleep,consultant:()=>{user={isConsultant:true};}};window.__batch4={asMother:(code='BATCH4')=>{user={code,name:'أم اختبار',isConsultant:false};viewingClient=null;},open:goToProfile,save:submitSurvey,review:viewSurveyAsync,log:buildLogHTML,home:showHome};</script>`);
+  .replace('</script>', `window.__sleep={wakeWindows,sleepDay,averages,periods,compareSleep,consultant:()=>{user={isConsultant:true};}};window.__batch4={asMother:(code='BATCH4')=>{user={...__fixture.docs['clients/'+code],code,name:'أم اختبار',isConsultant:false};viewingClient=null;},open:goToProfile,save:submitSurvey,review:viewSurveyAsync,log:buildLogHTML,home:showHome};</script>`);
 (async () => {
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});
  try {
@@ -109,7 +109,7 @@ html = html.replace(/^import .*;\r?$/gm, '').replace('<script type="module">', '
    await page.evaluate(()=>{__fixture.docs['surveys/BATCH4'].phone='concurrent-update';});
    await page.locator('#s_pregnancyIron').selectOption('لا');await page.evaluate(()=>__batch4.save());
    assert.equal(await page.evaluate(()=>__fixture.docs['surveys/BATCH4'].phone),'concurrent-update');
-   assert.deepEqual(Object.keys(await page.evaluate(()=>__fixture.writes.at(-1).data)).sort(),['code','pregnancyIron','savedAt']);
+   assert.deepEqual(Object.keys(await page.evaluate(()=>__fixture.writes.at(-1).data)).sort(),['code','pregnancyIron','profileDone','profilePending','profileStep','savedAt']);
    // Deliberately clearing optional fields must persist and remain cleared on reload.
    await page.evaluate(()=>__batch4.open());await page.locator('#s_pregnancyIron').selectOption('');
    await page.locator('#s_dayCaregivers input[value="أخرى"]').uncheck();
@@ -180,6 +180,26 @@ html = html.replace(/^import .*;\r?$/gm, '').replace('<script type="module">', '
    await page.evaluate(()=>{let release;const promise=new Promise(r=>release=r);__fixture.writeGate={promise,release};window.sessionSave=__batch4.save();__batch4.asMother('SAVE');showScreen('loginScreen');__fixture.writeGate.release();});
    await page.evaluate(()=>window.sessionSave);assert.equal(await page.locator('#loginScreen').evaluate(e=>e.classList.contains('active')),true);assert.equal(await page.locator('#sec4 .btn-next').isDisabled(),true);
    await page.evaluate(()=>{__fixture.writeGate=null;return __batch4.open();});assert.equal(await page.locator('#s_momName').inputValue(),'تعديل محفوظ');
+   await page.evaluate(()=>{__batch4.asMother('RESUME');return __batch4.open()});
+   await page.locator('#s_momName').fill('اختبار الحفظ');
+   await page.locator('#sec1 .btn-next').click();
+   await page.waitForFunction(()=>__fixture.docs['surveys/RESUME']?.profileStep===1);
+   assert.match(await page.locator('#surveyPercent').innerText(),/17٪/);
+   await page.evaluate(()=>__fixture.failWrite=true);
+   await page.locator('#s_dayActivities').fill('نشاط');
+   await page.locator('#profileExit').click();
+   await page.waitForFunction(()=>document.querySelector('#profileState').textContent.includes('تعذّر'));
+   assert(await page.locator('#surveyScreen').isVisible());
+   await page.evaluate(()=>__fixture.failWrite=false);
+   await page.locator('#profileExit').click();
+   await page.waitForSelector('#homeScreen.active');
+   await page.evaluate(()=>__batch4.open());
+   assert(await page.locator('#sec2').isVisible());
+   assert.equal(await page.locator('#s_dayActivities').inputValue(),'نشاط');
+   await page.evaluate(()=>__batch4.save());
+   assert.equal(await page.evaluate(()=>__fixture.docs['surveys/RESUME'].profilePending),false);
+   await page.evaluate(()=>showTab('case'));
+   assert.equal(await page.locator('#tab-case.active').count(),0);
    // Follow-up and diary share nap and nighttime question builders; IDs and limits stay intact.
    for(const mode of ['diary','followup']){
     await page.evaluate(mode=>{showScreen('appScreen');document.getElementById('tab-log').innerHTML=__batch4.log(mode);showTab('log');},mode);
@@ -254,6 +274,23 @@ html = html.replace(/^import .*;\r?$/gm, '').replace('<script type="module">', '
    assert.equal(windows[3],null);
    assert.deepEqual(windows[4].values,{whole:780});
    await page.evaluate(async()=>{__sleep.consultant();showScreen('appScreen');await showTab('clients');});
+   await page.locator('.dates-link').click();
+   await page.locator('#datePanel [name=diaryStart]').fill('2026-12-27');
+   assert.equal(await page.locator('#datePanel [name=callDate]').inputValue(),'2027-01-02');
+   assert.equal(await page.locator('#datePanel [name=followStart]').inputValue(),'2027-01-03');
+   await page.locator('#datePanel [name=callTime]').fill('15:15');
+   await page.locator('#datePanel .btn-primary').click();
+   await page.waitForFunction(()=>__fixture.docs['clients/SLEEP']?.callTime==='15:15');
+   await page.evaluate(()=>Object.assign(__fixture.docs['sleepData/SLEEP_day3'],{nap1Mood:'مبسوط',nap1Onset:'15'}));
+   await page.locator('.case-link').click();
+   await page.waitForSelector('#caseQuestions');
+   assert.match(await page.locator('#tab-case').innerText(),/مبسوط/);
+   assert.match(await page.locator('#tab-case').innerText(),/الخميس/);
+   assert(await page.locator('#tab-case').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+   await page.locator('#caseQuestions').fill('سؤال خاص');
+   await page.locator('#tab-case .btn-primary').click();
+   await page.waitForFunction(()=>__fixture.docs['planDrafts/SLEEP']?.caseNotes.questions==='سؤال خاص');
+   await page.locator('#tab-case .store-back-btn').click();
    await page.locator('.compare-link').click();
    await page.waitForSelector('.sleep-table');
    assert.match(await page.locator('#tab-comparison').textContent(),/عن الأسبوع السابق/);
@@ -296,7 +333,7 @@ html = html.replace(/^import .*;\r?$/gm, '').replace('<script type="module">', '
    assert(!names.includes('ضغط النوم')&&!names.includes('الساعة البيولوجية'));
    await topics.locator('select').selectOption({label:'تقليل الرضعات الليلية'});
    await topics.getByText('＋ إضافة محور').click();
-   assert.equal(await topics.locator('.plan-item input,.plan-item textarea').count(),1);
+   assert.equal(await topics.locator('.plan-item textarea').count(),1);
    await topics.locator('.plan-item textarea').fill('حسب استجابة {الطفل}');
    await topics.locator('input').first().fill('خطة تقليل الرضعات');
    const strategy=await openSection('استراتيجيتنا الحالية');
@@ -317,7 +354,7 @@ html = html.replace(/^import .*;\r?$/gm, '').replace('<script type="module">', '
    await openSection('تحليل نوم سالم');
    await page.locator('.plan-editor [name=analysis]').fill('مراجعة <طفلي>');
    assert.equal(await page.evaluate(()=>__fixture.docs['consultantNotes/SLEEP'].plan),undefined);
-   await page.waitForFunction(()=>__fixture.docs['planDrafts/SLEEP']?.model.blocks.some(b=>b.text==='مراجعة <طفلي>'));
+   await page.waitForFunction(()=>__fixture.docs['planDrafts/SLEEP']?.model?.blocks.some(b=>b.text==='مراجعة <طفلي>'));
    assert.equal(await page.evaluate(()=>__fixture.docs['consultantNotes/SLEEP'].plan),undefined);
    await page.locator('#planScreen .store-back-btn').click();
    await page.locator('.plan-link').click();
@@ -339,6 +376,9 @@ html = html.replace(/^import .*;\r?$/gm, '').replace('<script type="module">', '
    await page.evaluate(async()=>{await viewClientFollowup('SLEEP','تجربة');await showFollowupTab('fusummary');});
    assert.match(await page.locator('#fuSummaryDays').innerText(),/الأسبوع 2/);
    await page.evaluate(()=>{__fixture.planReads=[];__batch4.asMother('SLEEP');__batch4.home();});
+   assert.match(await page.locator('#homeDates').innerText(),/الأحد.*الخميس/);
+   assert.match(await page.locator('#homeDates').innerText(),/السبت.*3:15 مساءً/);
+   assert.match(await page.locator('#homeDates').innerText(),/الجمعة/);
    await page.locator('#myPlan').click();
    await page.waitForSelector('#planScreen .plan-paper');
    assert.equal(await page.locator('#planScreen textarea').count(),0);
@@ -350,9 +390,12 @@ html = html.replace(/^import .*;\r?$/gm, '').replace('<script type="module">', '
    assert.match(await paper.innerText(),/بنركز على تمديد فترات الاستيقاظ/);
    assert.deepEqual(await points.allTextContents(),['تثبيت موعد الاستيقاظ','نراقب استجابة سالم']);
    assert.match(await paper.innerText(),/حسب استجابة سالم/);
+   assert.equal(await paper.locator('.topic-entry h4').innerText(),'تقليل الرضعات الليلية');
+   assert.doesNotMatch(await paper.innerText(),/سؤال خاص/);
+   assert.equal(await page.evaluate(()=>__fixture.docs['planDrafts/SLEEP'].caseNotes.questions),'سؤال خاص');
    assert.equal(await paper.locator('.topic-note').innerText(),'حسب استجابة سالم');
    assert.notEqual(await paper.locator('.topic-note').evaluate(e=>getComputedStyle(e).backgroundColor),'rgba(0, 0, 0, 0)');
-   assert.doesNotMatch(await paper.innerText(),/تقليل الرضعات الليلية|ليش هذا مهم|نوافذ الاستيقاظ|عن الأسبوع السابق/);
+   assert.doesNotMatch(await paper.innerText(),/ليش هذا مهم|نوافذ الاستيقاظ|عن الأسبوع السابق/);
    assert.doesNotMatch(await paper.innerText(),/يومنا المقترح|الأسبوع الأول|الأسبوع الثاني|أهدافنا/);
    assert.equal(await paper.locator('svg').count(),0);
    const pdf=await page.pdf({format:'A4'});
