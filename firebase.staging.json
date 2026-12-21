@@ -1,0 +1,7 @@
+{
+  "hosting": {
+    "site": "dada-sleep-staging",
+    "public": "dist-staging",
+    "ignore": ["**/.*", "**/node_modules/**"]
+  }
+}
