@@ -388,6 +388,20 @@ textarea{resize:vertical;min-height:76px;}
 #tab-case summary{cursor:pointer;font-weight:700}
 #tab-case .section-card{padding:14px}
 .client-card>div:first-child{min-width:110px}
+#checkout {padding:16px;font-size:15px;line-height:1.65;accent-color:#507655}
+#checkout section{background:white;border-radius:var(--radius);padding:16px;margin-bottom:14px;box-shadow:var(--shadow)}
+#checkout .line{display:flex;align-items:center;justify-content:space-between;gap:10px}
+#checkout h2{font-size:16px;margin-bottom:10px}
+#checkout img{width:68px;height:82px;object-fit:contain;border-radius:9px}
+#checkout .choice{flex:1;text-align:center;border:1px solid #ded9ce;padding:10px 2px;border-radius:12px;cursor:pointer;font-size:14px}
+#checkout .choice:has(:checked){background:var(--sage-pale);border-color:var(--sage);color:#365739;font-weight:bold}
+#checkout .review-input{margin:4px 0 9px;font-size:16px}
+#checkout small,#checkout summary{color:#52674e;font-size:14px}
+#checkout summary{cursor:pointer;padding:8px 0}
+#checkout .total{border-top:1px dashed #ded9ce;padding-top:10px;font-size:17px}
+#checkout .policy{font:inherit;background:none;color:#436448;text-decoration:underline;border:none;cursor:pointer}
+#checkout .store-buy-btn{background:#527651;margin-top:14px}
+#checkout [role=status]:not(:empty){background:var(--sage-pale);padding:14px;border-radius:14px;margin-top:12px}
 </style>
 </head>
 <body>
@@ -575,6 +589,52 @@ textarea{resize:vertical;min-height:76px;}
 <!-- ════════════════════════════════ -->
 <!-- صفحة تفاصيل المنتج             -->
 <!-- ════════════════════════════════ -->
+<div id="checkoutScreen" class="screen">
+  <div class="store-page">
+    <div class="store-header">
+      <button class="store-back-btn" onclick="showScreen('productDetailScreen')">← المنتج</button>
+      <div class="store-header-title">إتمام الطلب</div>
+    </div>
+    <form id="checkout">
+      <section class="line">
+        <img id="orderCover" alt="">
+        <div style="flex:1"><strong id="orderTitle"></strong><br><small>منتج رقمي · PDF</small></div>
+        <div><del id="orderOld"></del><br><strong id="orderPrice"></strong></div>
+      </section>
+      <section>
+        <h2>كيف تحبين إكمال طلبك؟</h2>
+        <div class="line" style="margin-bottom:14px">
+          <label class="choice"><input type="radio" name="mode" value="guest" checked> المتابعة كزائرة</label>
+          <label class="choice"><input type="radio" name="mode" value="login"> تسجيل الدخول</label>
+        </div>
+        <div id="orderGuest">
+          <label>الاسم الأول<input class="review-input" id="orderName" autocomplete="given-name" required pattern=".*\S.*" placeholder="اسمك هنا"></label>
+          <label>البريد الإلكتروني<input class="review-input" type="email" dir="ltr" autocomplete="email" required placeholder="name@example.com"></label>
+          <small>بعد تفعيل الدفع، بنرسل رابط التحميل على هذا البريد.</small>
+        </div>
+        <p id="orderLogin" hidden>تسجيل الدخول للمكتبة غير متاح في هذه التجربة. اختاري المتابعة كزائرة لتجربة الطلب.</p>
+      </section>
+      <section>
+        <h2>ملخص الطلب</h2>
+        <div class="line">قيمة المنتج <span id="orderBase"></span></div>
+        <div id="orderSaving"><div class="line" style="color:#507655">الخصم <span id="orderDiscount"></span></div></div>
+        <details><summary>لديّ كود خصم</summary>
+          <input class="review-input" placeholder="كود الخصم" aria-label="كود الخصم" disabled>
+          <small>أكواد الخصم غير مفعّلة في التجربة.</small>
+        </details>
+        <strong class="line total">الإجمالي <span id="orderTotal"></span></strong>
+      </section>
+      <input id="orderConsent" type="checkbox" required>
+      <label for="orderConsent">أوافق على</label>
+      <button type="button" class="policy" data-policy="termsScreen">الشروط والأحكام</button>
+      و<button type="button" class="policy" data-policy="refundScreen">سياسة الاسترجاع</button>
+      <button class="store-buy-btn" id="orderPay">المتابعة للدفع</button>
+      <center><small>تجربة فقط · لن يُخصم أي مبلغ</small></center>
+      <div role="status" id="orderStatus"></div>
+    </form>
+  </div>
+</div>
+
 <div id="productDetailScreen" class="screen">
   <div class="store-page">
     <div class="store-header">
@@ -598,7 +658,7 @@ textarea{resize:vertical;min-height:76px;}
 
     <!-- زر الشراء -->
     <div class="store-buy-section">
-      <a id="detailBuyBtn" href="#" class="store-buy-btn" target="_blank">اشترِ الآن</a>
+      <button id="detailBuyBtn" class="store-buy-btn">اشترِ الآن</button>
       <p class="store-digital-note">هذا منتج رقمي بصيغة PDF.<br>بعد إتمام عملية الدفع سيصلك رابط التحميل مباشرة عبر بريدك الإلكتروني.</p>
     </div>
 
@@ -1082,8 +1142,51 @@ const WHATSAPP_LINK = 'https://wa.me/966559159424'; // ← غيّري الرقم
 function openWhatsApp(){window.open(WHATSAPP_LINK,'_blank');}
 const TIKTOK_LINK = 'https://www.tiktok.com/@dada.sleep';
 function openTikTok(){window.open(TIKTOK_LINK,'_blank');}
-function openPolicy(id){showScreen(id);}
-function closePolicy(){showScreen('landingScreen');}
+let policyOrigin = 'landingScreen';
+let policyScroll = 0;
+function openPolicy(id){
+  const origin = document.querySelector('.screen.active');
+  policyOrigin = origin?.id || 'landingScreen';
+  policyScroll = origin?.scrollTop || 0;
+  showScreen(id);
+}
+function closePolicy(){
+  showScreen(policyOrigin);
+  $(policyOrigin).scrollTop = policyScroll;
+}
+
+const checkoutForm = $('checkout');
+function startCheckout(p){
+  checkoutForm.reset();
+  checkoutForm.querySelector('details').open = false;
+  $('orderCover').src = p.images[0];
+  $('orderTitle').textContent = p.name;
+  $('orderOld').textContent = p.priceOld || '';
+  $('orderBase').textContent = p.priceOld || p.priceNew;
+  $('orderSaving').hidden = !p.priceOld;
+  $('orderDiscount').textContent = p.priceOld ? '−' + (parseFloat(p.priceOld) - parseFloat(p.priceNew)) + ' ريال' : '';
+  $('orderTotal').textContent = $('orderPrice').textContent = p.priceNew;
+  updateCheckout();
+  showScreen('checkoutScreen');
+}
+function updateCheckout(){
+  const guest = checkoutForm.elements.mode.value === 'guest';
+  $('orderGuest').hidden = !guest;
+  $('orderLogin').hidden = guest;
+  $('orderPay').disabled = !guest;
+  $('orderPay').style.opacity = guest ? 1 : 0.5;
+  $('orderStatus').textContent = '';
+}
+checkoutForm.addEventListener('input', updateCheckout);
+checkoutForm.querySelectorAll('[data-policy]').forEach(btn => {
+  btn.onclick = () => openPolicy(btn.dataset.policy);
+});
+checkoutForm.onsubmit = event => {
+  event.preventDefault();
+  $('orderStatus').textContent = 'وصلتِ لنهاية التجربة بنجاح. ما تم خصم أي مبلغ أو إرسال بياناتك.';
+  $('orderStatus').scrollIntoView({block:'nearest'});
+};
+
 // goToStore defined below with carousel init
 const showAlert=(el,msg,type='error')=>{el.className=`alert alert-${type}`;el.textContent=msg;el.style.display='block';setTimeout(()=>el.style.display='none',4000);};
 const gv=id=>$(id)?.value||'';
@@ -2940,7 +3043,6 @@ const STORE_PRODUCTS = {
     name: 'دليل الفطام المتكامل',
     priceNew: '179 ريال',
     priceOld: '225 ريال',
-    buyLink: 'WEANING_PAYHIP_LINK',
     images: ['assets/images/product-01.webp'],
     desc: `
       <h3 class="store-desc-title">دليل الفطام المتكامل</h3>
@@ -2984,7 +3086,6 @@ const STORE_PRODUCTS = {
     name: 'سجل صغيري',
     priceNew: '36 ريال',
     priceOld: null,
-    buyLink: 'SIJIL_PAYHIP_LINK',
     images: [
       'assets/images/product-02.webp',
       'assets/images/product-03.webp',
@@ -3046,7 +3147,7 @@ function openProduct(productId) {
     : `<span class="store-price-new">${p.priceNew}</span>`;
 
   // زر الشراء
-  document.getElementById('detailBuyBtn').href = p.buyLink;
+  $('detailBuyBtn').onclick = () => startCheckout(p);
 
   // الوصف
   document.getElementById('detailDesc').innerHTML = p.desc;
