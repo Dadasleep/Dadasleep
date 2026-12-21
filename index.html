@@ -405,7 +405,7 @@ textarea{resize:vertical;min-height:76px;}
 </style>
 </head>
 <body>
-<button id="stageStore" hidden style="position:fixed;bottom:6px;left:6px;z-index:9999;padding:8px;border-radius:12px" onclick="goToStore()">متجر التجربة</button>
+<button id="stageStore" hidden style="position:fixed;bottom:6px;left:6px;z-index:9999;padding:8px;border-radius:12px" onclick="showScreen('landingScreen')">الرئيسية</button>
 <div style="position:fixed;inset:0 0 auto;z-index:99999;background:#674826;color:white;text-align:center;font-size:13px;line-height:28px">نسخة تجريبية · استخدمي بيانات وهمية فقط</div>
 
 <!-- LOGIN -->
@@ -413,6 +413,7 @@ textarea{resize:vertical;min-height:76px;}
 <div id="landingScreen" class="screen">
   <img src="assets/images/dada-logo.webp" style="width:180px;margin-bottom:0px;mix-blend-mode:multiply;" alt="DaDa">
   <div class="dada-sub">استشارات نوم الأطفال</div>
+  <button class="store-back-btn" onclick="logout()">تسجيل الخروج</button>
   <div class="landing-welcome">مرحبًا بك في دادا</div>
   <div class="landing-subtitle">مستشارة نوم شمولية<br>حاصلة على شهادة OCN Level 6</div>
   <div class="landing-bio" style="max-width:460px;width:100%">
@@ -427,7 +428,7 @@ textarea{resize:vertical;min-height:76px;}
         <div class="landing-card-sub">للاستشارات والاستفسارات</div>
       </div>
     </div>
-    <div class="landing-card" onclick="goToLogin()">
+    <div class="landing-card" onclick="goHome()">
       <div class="landing-card-icon">🌙</div>
       <div>
         <div class="landing-card-title">رحلة النوم</div>
@@ -553,7 +554,7 @@ textarea{resize:vertical;min-height:76px;}
 <div id="storeScreen" class="screen">
   <div class="store-page">
     <div class="store-header">
-      <button class="store-back-btn" onclick="goHome()">← العودة</button>
+      <button class="store-back-btn" onclick="showScreen('landingScreen')">← العودة</button>
       <div class="store-header-title">🛍 متجر دادا</div>
     </div>
     <div class="store-listing" id="storeListing">
@@ -717,6 +718,7 @@ textarea{resize:vertical;min-height:76px;}
   <img src="assets/images/dada-logo.webp" style="width:180px;margin-bottom:0px;mix-blend-mode:multiply;" alt="DaDa">
   <div class="dada-sub">استشارات نوم الأطفال</div>
   <div class="login-card">
+    <p style="text-align:center;margin-bottom:12px">سجّلي دخولك بحساب التجربة لعرض أقسام دادا</p>
     <div id="loginAlert" class="alert alert-error" style="display:none"></div>
     <div class="login-tabs">
       <button class="tab-btn active" onclick="switchLoginTab('mother')">الأم</button>
@@ -724,7 +726,7 @@ textarea{resize:vertical;min-height:76px;}
     </div>
     <div id="motherLoginForm">
       <div class="form-group"><label>اسم الطفل أو الأم</label><input type="text" id="motherName" placeholder="اسمك 👶🏻"></div>
-      <div class="form-group"><label>الكود السري</label><input type="text" id="motherCode" placeholder="الكود اللي أرسلته لك 💛"></div>
+      <div class="form-group"><label>الكود السري</label><input type="text" id="motherCode" autocomplete="off" placeholder="الكود اللي أرسلته لك 💛"></div>
       <button class="btn-primary" onclick="loginMother()">دخول</button>
     </div>
     <div id="consultantLoginForm" style="display:none">
@@ -1327,7 +1329,7 @@ onAuthStateChanged(auth, async (fbUser)=>{
   const emailLower=(fbUser.email||'').toLowerCase();
   if(fbUser.uid===consultantUid){
     user={name:'المستشارة',code:'CONSULTANT',isConsultant:true};
-    enterConsultantApp();
+    showScreen('landingScreen');
     return;
   }
   if(!emailLower.endsWith('@clients.dadasleep.internal')) return signOut(auth);
@@ -1341,7 +1343,7 @@ onAuthStateChanged(auth, async (fbUser)=>{
     user={name:data?.name||'',code,diaryStart:data.diaryStart,followStart:data.followStart,callDate:data.callDate,callTime:data.callTime,days:Number(data?.days)||5,isConsultant:false};
     viewingClient=null;
     currentDay=1;
-    showHome();
+    showScreen('landingScreen');
   }catch(e){
     console.error('⚠️ فشل استعادة بيانات العميلة:',e);
   }

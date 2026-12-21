@@ -14,14 +14,14 @@ function run(overrides={},origin='https://dada-sleep-staging.web.app'){
  const consultantUid=html.match(/const consultantUid = '([^']+)'/)[1];
  async function login(uid,email,ownerUid){
   let callback,result='denied';
-  vm.runInNewContext(src,{consultantUid,auth:{currentUser:{uid}},onAuthStateChanged:(_,cb)=>callback=cb,
-   getDoc:async()=>({data:()=>({ownerUid})}),db:{},doc:()=>{},signOut:()=>{},enterConsultantApp:()=>result='admin',showHome:()=>result='mother'});
-  await callback({uid,email});return result;
+  const context={consultantUid,auth:{currentUser:{uid}},onAuthStateChanged:(_,cb)=>callback=cb,
+   getDoc:async()=>({data:()=>({ownerUid})}),db:{},doc:()=>{},signOut:()=>{},user:null,showScreen(id){assert.equal(id,'landingScreen');result='landing'}}; vm.runInNewContext(src,context);
+  await callback({uid,email});if(result==='landing') assert.equal(context.user.isConsultant,uid===consultantUid);return result;
  }
- assert.equal(await login(consultantUid,'admin@example.org'),'admin');
+ assert.equal(await login(consultantUid,'admin@example.org'),'landing');
  assert.equal(await login('other','other@example.org'),'denied');
  const email='fake@clients.dadasleep.internal';
  assert.equal(await login('one',email,'two'),'denied');
- assert.equal(await login('one',email,'one'),'mother');
+ assert.equal(await login('one',email,'one'),'landing');
  console.log('Staging configuration and mocked role checks passed');
 })();
