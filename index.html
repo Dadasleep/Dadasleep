@@ -402,6 +402,17 @@ textarea{resize:vertical;min-height:76px;}
 #checkout .policy{font:inherit;background:none;color:#436448;text-decoration:underline;border:none;cursor:pointer}
 #checkout .store-buy-btn{background:#527651;margin-top:14px}
 #checkout [role=status]:not(:empty){background:var(--sage-pale);padding:14px;border-radius:14px;margin-top:12px}
+#receiptScreen .store-page{padding:44px 18px;text-align:center;line-height:1.8}
+#receiptScreen h1{font-size:22px;margin:8px 0}
+#receiptScreen p{font-size:16px;margin:0 auto 14px;max-width:350px}
+#receiptScreen article{background:white;border-radius:var(--radius);box-shadow:var(--shadow);padding:20px;margin:18px auto}
+#receiptScreen img{display:block;width:96px;height:116px;object-fit:contain;margin:0 auto 10px;border-radius:10px}
+#receiptScreen small{display:block;color:#706151;font-size:14px}
+#receiptScreen .store-buy-btn{background:#527651;margin:14px auto 10px}
+#receiptScreen .actions{display:flex;justify-content:center;gap:12px}
+#receiptScreen .actions button,#backToShop{font:inherit;border:1px solid #759675;border-radius:12px;background:white;color:#395e3b;padding:9px 22px;cursor:pointer}
+#backToShop{border:none;background:transparent;text-decoration:underline}
+#receiptScreen [role=status]:not(:empty){margin:12px auto;color:#385b40}
 </style>
 </head>
 <body>
@@ -629,10 +640,37 @@ textarea{resize:vertical;min-height:76px;}
       <button type="button" class="policy" data-policy="termsScreen">الشروط والأحكام</button>
       و<button type="button" class="policy" data-policy="refundScreen">سياسة الاسترجاع</button>
       <button class="store-buy-btn" id="orderPay">المتابعة للدفع</button>
-      <center><small>تجربة فقط · لن يُخصم أي مبلغ</small></center>
-      <div role="status" id="orderStatus"></div>
+      <center><small>تجربة فقط · لن يُخصم أي مبلغ أو يُنشأ طلب</small></center>
+      <center><label><input type="checkbox" id="simulateFailure"> محاكاة تعذّر الدفع</label></center>
     </form>
   </div>
+</div>
+
+<div id="receiptScreen" class="screen">
+  <main class="store-page">
+    <small>محاكاة فقط · ما تم خصم مبلغ أو إرسال بريد إلكتروني</small>
+    <h1 id="receiptTitle" tabindex="-1"></h1>
+    <p id="receiptIntro"></p>
+    <article>
+      <img id="receiptCover" alt="">
+      <strong id="receiptProduct"></strong>
+      <div id="receiptSuccess">
+        <small>رقم الطلب التجريبي <bdi dir="ltr">#1024</bdi></small>
+        <button class="store-buy-btn" id="previewDownload"></button>
+        <small>عند تفعيل الشراء، سيصلكِ رابط التحميل على بريدك الإلكتروني.</small>
+      </div>
+      <button class="store-buy-btn" id="retryCheckout">إعادة المحاولة</button>
+    </article>
+    <div id="receiptAccount">
+      <p>سجلي حسابك في دادا حتى توصلي لمشترياتك في أي وقت</p>
+      <div class="actions">
+        <button id="previewAccount">إنشاء حسابي</button>
+        <button onclick="goToStore()">لاحقًا</button>
+      </div>
+    </div>
+    <div id="receiptMessage" role="status"></div>
+    <button id="backToShop" onclick="goToStore()">العودة للمتجر</button>
+  </main>
 </div>
 
 <div id="productDetailScreen" class="screen">
@@ -1175,17 +1213,42 @@ function updateCheckout(){
   $('orderLogin').hidden = guest;
   $('orderPay').disabled = !guest;
   $('orderPay').style.opacity = guest ? 1 : 0.5;
-  $('orderStatus').textContent = '';
 }
 checkoutForm.addEventListener('input', updateCheckout);
 checkoutForm.querySelectorAll('[data-policy]').forEach(btn => {
   btn.onclick = () => openPolicy(btn.dataset.policy);
 });
+// Checkout preview only. No payment, order creation or fulfillment.
 checkoutForm.onsubmit = event => {
   event.preventDefault();
-  $('orderStatus').textContent = 'وصلتِ لنهاية التجربة بنجاح. ما تم خصم أي مبلغ أو إرسال بياناتك.';
-  $('orderStatus').scrollIntoView({block:'nearest'});
+  if ($('orderPay').disabled) return;
+  const product = STORE_PRODUCTS[currentProductId];
+  const failed = $('simulateFailure').checked;
+  const item = product.id === 'weaning' ? 'الدليل' : 'السجل';
+  $('receiptTitle').textContent = failed ? 'تعذّر إتمام الدفع' : 'شكرًا لثقتك بدادا 💛';
+  $('receiptIntro').textContent = failed
+    ? 'تقدرين ترجعين لطلبك وتحاولين مرة ثانية بدون ما تعيدين تعبئة بياناتك.'
+    : 'يارب يكون '+item+' رفيق وعون لك في رحلتك مع صغيرك';
+  $('receiptCover').src = product.images[0];
+  $('receiptProduct').textContent = '📖 '+product.name;
+  $('previewDownload').textContent = 'تحميل '+item;
+  $('receiptSuccess').hidden = $('receiptAccount').hidden = failed;
+  $('retryCheckout').hidden = $('backToShop').hidden = !failed;
+  $('receiptMessage').textContent = '';
+  showScreen('receiptScreen');
+  $('receiptTitle').focus({preventScroll:true});
 };
+$('retryCheckout').onclick = () => {
+  $('simulateFailure').checked = false;
+  showScreen('checkoutScreen');
+  $('orderPay').focus();
+};
+function previewNotice(text){
+  $('receiptMessage').textContent = text;
+  $('receiptMessage').scrollIntoView({block:'nearest'});
+}
+$('previewDownload').onclick = () => previewNotice('هذه معاينة فقط، ما تم تنزيل أي ملف.');
+$('previewAccount').onclick = () => previewNotice('هذه معاينة فقط، ما تم إنشاء حساب أو حفظ بياناتك.');
 
 // goToStore defined below with carousel init
 const showAlert=(el,msg,type='error')=>{el.className=`alert alert-${type}`;el.textContent=msg;el.style.display='block';setTimeout(()=>el.style.display='none',4000);};
