@@ -1495,18 +1495,22 @@ onAuthStateChanged(auth, async (fbUser)=>{
   const code=emailLower.split('@')[0].toUpperCase();
   if(!code) return;
   try{
-    const snap=await getDoc(doc(db,'clients',code));
-    if(auth.currentUser?.uid!==fbUser.uid) return;
-    const data=snap.data();
-    if(data?.ownerUid!==fbUser.uid) return signOut(auth);
-    user={name:data?.name||'',code,diaryStart:data.diaryStart,followStart:data.followStart,callDate:data.callDate,callTime:data.callTime,days:Number(data?.days)||5,isConsultant:false};
-    viewingClient=null;
-    currentDay=1;
+    await restoreMother(fbUser,code);
     if($('loginScreen').classList.contains('active')) goHome();
   }catch(e){
     console.error('⚠️ فشل استعادة بيانات العميلة:',e);
   }
 });
+
+async function restoreMother(fbUser,code){
+    const snap=await getDoc(doc(db,'clients',code));
+    if(auth.currentUser?.uid!==fbUser.uid) throw Error("session");
+    const data=snap.data();
+    if(data?.ownerUid!==fbUser.uid) {await signOut(auth);throw Error("owner");}
+    user={name:data?.name||'',code,diaryStart:data.diaryStart,followStart:data.followStart,callDate:data.callDate,callTime:data.callTime,days:Number(data?.days)||5,isConsultant:false};
+    viewingClient=null;
+    currentDay=1;
+}
 
 // SURVEY
 let surveyLoadedCode=null, surveyLoadedUser=null, surveyLoadVersion=0, surveyLoading=false, surveySavePending=false, surveyInitialValues=null;
@@ -2976,7 +2980,7 @@ async function issueJourney(client,btn){
   }catch{alert('تعذّر إنشاء الدعوة. تأكدي من الاتصال وصلاحيات الكواليس.');}
   finally{btn.disabled=false;}
 }
-async function redeemJourney(key){
+async function redeemJourney(key,progress=()=>{}){
   if(!/^[a-f0-9]{64}$/.test(key))throw Error('invalid');
   await auth.authStateReady();
   if(auth.currentUser){
@@ -2987,14 +2991,21 @@ async function redeemJourney(key){
   const guest=getAuth(bridge);
   try{
     await setPersistence(guest,inMemoryPersistence);
+    progress('التحقق من الجهاز');
     const {user:visitor}=await signInAnonymously(guest);
     const ref=doc(getFirestore(bridge),'journeyInvites',key);
+    progress('التحقق من الدعوة');
     await updateDoc(ref,{claimant:visitor.uid,claimed:serverTimestamp()});
+    progress('قراءة الدعوة');
     const {code,owner}=(await getDocFromServer(ref)).data();
     if(auth.currentUser || !code || !owner)throw Error('session');
-    showScreen('loginScreen');
+    progress('تسجيل الدخول');
     const result=await signInWithEmailAndPassword(auth,codeToEmail(code),codeToPassword(code));
     if(result.user.uid!==owner){await signOut(auth);throw Error('owner');}
+    progress('فتح ملف الطفل');
+    await restoreMother(result.user,code);
+    if(auth.currentUser?.uid!==owner)throw Error('session');
+    showHome();
   }finally{
     if(guest.currentUser)await deleteUser(guest.currentUser).catch(()=>{});
     await deleteApp(bridge).catch(()=>{});
@@ -3668,11 +3679,36 @@ async function submitReviewForm() {
 }
 
 Object.assign(window,{chooseWakes,markWakes,changeClock,resetClock,toggleCaregiverOther,goToStore,openProduct,detailCarouselMove,detailCarouselGo,openReviewForm,rfSetStar,submitReviewForm,startNapTimer,stopNapTimer,switchLoginTab,loginMother,loginConsultant,logout,showTab,showFollowupTab,saveDay,saveFuDay,saveConsultantNotes,calcNapDuration,toggleOtherLocation,switchDay,openAddClientModal,closeAddClientModal,addClient,regenerateClientCode,selectDays,viewClientAsync,viewClientFollowup,confirmDeleteAsync,exportAllToCSV,exportClientCSV,nextSection,prevSection,submitSurvey,selectRadio,goHome,goToDiary,goToFollowup,goToProfile,viewSurveyAsync,addFollowupWeek,updateAgeDisplay,formatTime12,fuSelectDay,selectNapMood,fuSelectWeekNotes,saveWeekNotesForm,goToLogin,openWhatsApp,goToStore,showScreen,showHome,openTikTok,openPolicy,closePolicy});
-if(typeof journeyFragment==='string'){
-  redeemJourney(journeyFragment).catch(e=>alert(e.code==='auth/operation-not-allowed'
-    ?'الدعوات غير مفعلة بعد. استخدمي الكود الاحتياطي.'
-    :'تعذّر فتح الدعوة. تأكدي من الاتصال، وإذا استمرت المشكلة اطلبي رابطًا جديدًا من المستشارة أو استخدمي الكود الاحتياطي.'));
+let openingJourney=false;
+async function openJourney(key){
+  if(openingJourney)return;
+  openingJourney=true;
+  const panel=document.createElement('dialog');
+  panel.style.cssText='border:0;border-radius:20px;padding:28px;color:#40563f;font:inherit;text-align:center;max-width:85vw';
+  document.body.append(panel);
+  panel.oncancel=e=>e.preventDefault();
+  panel.showModal();
+  let step;
+  function progress(label){step=label;panel.textContent='لحظة يا ماما 💛 جاري '+label+'…';}
+  progress('فحص الرابط');
+  try{
+    await redeemJourney(key,progress);
+    panel.remove();
+  }catch(e){
+    const reason=/^[a-z/-]{1,50}$/.test(e.code||'') ? e.code : 'unavailable';
+    panel.textContent='تعذّر إكمال خطوة «'+step+'» ('+reason+'). تأكدي من الاتصال واطلبي رابطًا جديدًا من المستشارة إذا استمرت المشكلة.';
+    const close=document.createElement('button');
+    close.className='btn-primary';close.textContent='إغلاق';
+    close.onclick=()=>panel.remove();panel.append(close);
+  }finally{openingJourney=false;}
 }
+window.addEventListener('hashchange',()=>{
+  if(!location.hash.startsWith('#journey='))return;
+  const key=location.hash.slice(9);
+  history.replaceState(null,'',location.pathname);
+  openJourney(key);
+});
+if(typeof journeyFragment==='string')openJourney(journeyFragment);
 </script>
 </body>
 </html>

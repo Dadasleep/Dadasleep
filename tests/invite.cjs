@@ -10,9 +10,9 @@ const ctx={auth,consultantUid:'admin',confirm:()=>true,alert:()=>{},crypto:requi
  initializeApp:()=>({}),firebaseConfig:{},getAuth:()=>({}),setPersistence:async()=>{},inMemoryPersistence:{},
  signInAnonymously:async()=>({user:{uid:++visitor}}),getFirestore:()=>({}),
  updateDoc:async(r,d)=>{attempts++;if(docs[r].claimant)throw Error('used'); Object.assign(docs[r],d)},
- getDocFromServer:async r=>({data:()=>docs[r]}),showScreen:()=>{},codeToEmail:c=>c,codeToPassword:c=>c,
- signInWithEmailAndPassword:async(a,email)=>{assert.equal(a,auth);assert.equal(email,'TEST01');return {user:{uid:'client'}}},deleteApp:async()=>{}};
-vm.runInNewContext(source,ctx);
+ getDocFromServer:async r=>({data:()=>docs[r]}),showScreen:()=>assert.fail("unexpected login screen"),showHome:()=>{ctx.home=true},getDoc:async()=>({data:()=>({ownerUid:"client"})}),codeToEmail:c=>c,codeToPassword:c=>c,
+ signInWithEmailAndPassword:async(a,email)=>{assert.equal(a,auth);assert.equal(email,'TEST01');a.currentUser={uid:'client'};return {user:a.currentUser}},deleteApp:async()=>{}};
+vm.runInNewContext(source+html.slice(html.indexOf('async function restoreMother'),html.indexOf('// SURVEY',html.indexOf('async function restoreMother'))),ctx);
 (async()=>{
  const c={ownerUid:'client',name:'Test',code:'TEST01'};
  await ctx.issueJourney(c,{});
@@ -25,6 +25,7 @@ vm.runInNewContext(source,ctx);
  auth.currentUser=null;
  await assert.rejects(ctx.redeemJourney('bad'));
  await ctx.redeemJourney(latest);
+ assert.equal(ctx.home,true);assert.equal(ctx.user.code,'TEST01');auth.currentUser=null;
  await assert.rejects(ctx.redeemJourney(latest),/used/);
  console.log('Invitation UI mock passed');
 })();
