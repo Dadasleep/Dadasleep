@@ -1043,7 +1043,6 @@ textarea{resize:vertical;min-height:76px;}
     <div class="home-welcome" id="homeWelcome">أهلاً! 💛</div>
   </div>
   <div class="home-body">
-    <div class="calendar-note section-card" id="homeDates" hidden></div>
     <div class="home-card" onclick="goToProfile()">
       <div class="home-card-icon">👶🏻</div>
       <div style="flex:1"><div class="home-card-title">ملف الطفل</div><div class="home-card-sub">معلومات الطفل وأسئلة التقييم</div></div>
@@ -1761,7 +1760,7 @@ async function submitSurvey(){
 }
 
 // HOME
-function showHome(){displaySchedule();showScreen('homeScreen');$('homeWelcome').textContent=`أهلاً ${user.name}! 💛`;}
+function showHome(){showScreen('homeScreen');$('homeWelcome').textContent=`أهلاً ${user.name}! 💛`;}
 function goToProfile(){return startSurvey();}
 function goHome(){user?.isConsultant?enterConsultantApp():showHome();}
 
@@ -2871,14 +2870,6 @@ function validDates(d,days){
     alert('راجعي ترتيب المواعيد. المكالمة بعد المفكرة والمتابعة تبدأ من يوم المكالمة أو بعده.');return false;
   }
   return true;
-}
-function displaySchedule(){
-  const el=$('homeDates');
-  el.textContent=scheduleText(user||{});el.hidden=!el.textContent;
-  if(user?.diaryStart){
-    const last=shiftDate(user.diaryStart,(user.days||5)-1);
-    el.textContent+='\nصباح '+calendarDate(last,1)+' سجّلي وقت الاستيقاظ النهائي في آخر يوم بالمفكرة.';
-  }
 }
 async function editDates(client){
   if(!user?.isConsultant)return;
