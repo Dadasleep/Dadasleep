@@ -2965,7 +2965,7 @@ async function issueJourney(client,btn){
     batch.set(doc(db,'journeyInvites',key),{code:client.code,owner:client.ownerUid,created:serverTimestamp(),claimant:null});
     await batch.commit();
     if(auth.currentUser?.uid!==consultantUid)return;
-    const message='أهلًا ماما '+client.name+' 💛\nجهزت لك مساحتك في دادا. افتحي الرابط من متصفح جوالك لبدء رحلة النوم. الرابط خاص فيك، لمرة واحدة خلال ٢٤ ساعة. لا تشاركينه مع أحد.\n'+location.origin+'/?invite=2#journey='+key;
+    const message='أهلًا ماما '+client.name+' 💛\nجهزت لك مساحتك في دادا. افتحي الرابط من متصفح جوالك لبدء رحلة النوم. الرابط خاص فيك، لمرة واحدة خلال ٢٤ ساعة. لا تشاركينه مع أحد.\n\nبعد أول دخول، احفظي صفحة دادا في المفضلة على جوالك. تقدرين تقفلين الصفحة وترجعين لها من نفس المتصفح بدون ما تسجّلين خروج 💛\n\n'+location.origin+'/?invite=2#journey='+key;
     try{await navigator.clipboard.writeText(message);alert('نسخت لك رسالة الترحيب. تأكدي من محادثة الأم قبل الإرسال.');}
     catch{prompt('انسخي رسالة الترحيب كاملة',message);}
   }catch{alert('تعذّر إنشاء الدعوة. تأكدي من الاتصال وصلاحيات الكواليس.');}
@@ -3686,10 +3686,25 @@ async function openJourney(key){
     await redeemJourney(key,progress);
     panel.remove();
   }catch(e){
-    const reason=/^[a-z/-]{1,50}$/.test(e.code||'') ? e.code : 'unavailable';
-    panel.textContent=step==='فحص الرابط'?'رابط الدعوة غير مكتمل. افتحي الرابط كاملًا من رسالة الترحيب.':'تعذّر إكمال خطوة «'+step+'» ('+reason+'). تأكدي من الاتصال واطلبي رابطًا جديدًا من المستشارة إذا استمرت المشكلة.';
+    const denied=['التحقق من الدعوة','قراءة الدعوة'].includes(step) &&
+      ['permission-denied','not-found'].includes(e.code);
+    const offline=['auth/network-request-failed','unavailable','deadline-exceeded'].includes(e.code);
+    const title=document.createElement('strong'), note=document.createElement('p');
+    title.textContent=denied?'رابط الدخول غير متاح 💛':'تعذّر فتح الرابط 💛';
+    note.textContent=denied?'يبدو أن الرابط استُخدم من قبل أو انتهت صلاحيته. تواصلي مع مستشارة دادا للحصول على رابط جديد.'
+      :step==='فحص الرابط'?'رابط الدعوة غير مكتمل. افتحي الرابط كاملًا من رسالة الترحيب.'
+      :offline?'تأكدي من اتصالك بالإنترنت، ثم افتحي الرابط مرة ثانية.'
+      :'جرّبي مرة ثانية، وإذا استمرت المشكلة تواصلي مع مستشارة دادا.';
+    panel.replaceChildren(title,note);
+    const contact=document.createElement('a');
+    contact.href=WHATSAPP_LINK;
+    contact.target='_blank';contact.rel='noopener noreferrer';
+    contact.textContent='تواصلي مع دادا عبر الواتساب';
+    contact.className='btn-primary';
+    contact.style.cssText='display:block;margin-top:14px;font-size:14px;padding:9px;text-decoration:none;background:#49714b;color:white';
+    panel.append(contact);
     const close=document.createElement('button');
-    close.className='btn-primary';close.style.cssText='margin-top:14px;font-size:14px;padding:9px';close.textContent='إغلاق';
+    close.style.cssText='margin-top:8px;font:inherit;color:inherit;background:none;border:0;padding:8px 18px;cursor:pointer';close.textContent='إغلاق';
     close.onclick=()=>panel.remove();panel.append(close);
   }finally{openingJourney=false;}
 }
