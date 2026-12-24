@@ -413,6 +413,18 @@ textarea{resize:vertical;min-height:76px;}
 #receiptScreen .actions button,#backToShop{font:inherit;border:1px solid #759675;border-radius:12px;background:white;color:#395e3b;padding:9px 22px;cursor:pointer}
 #backToShop{border:none;background:transparent;text-decoration:underline}
 #receiptScreen [role=status]:not(:empty){margin:12px auto;color:#385b40}
+#openLibrary,.shelf-download{display:inline-flex;align-items:center;justify-content:center;gap:7px;border:0;background:#e3eee2;color:#38583b;border-radius:12px;padding:10px 14px;font:700 15px Tajawal,sans-serif;cursor:pointer;min-height:44px}
+#openLibrary{margin-inline-start:auto}
+#libraryScreen .shelf{padding:24px 16px;line-height:1.7}
+.shelf h1{font-size:21px}
+.shelf p{font-size:15px}
+.shelf article{display:flex;align-items:center;gap:16px;background:white;padding:16px;margin:16px 0;border-radius:var(--radius);box-shadow:var(--shadow)}
+.shelf img{width:30%;max-width:108px;aspect-ratio:3/4;object-fit:contain}
+.shelf h2{font-size:17px}
+.shelf small{display:block;color:#706151;font-size:14px}
+.shelf-download{background:#527651;color:white;margin-top:10px}
+.shelf [role=status]{font-size:14px;color:#38583b}
+@media(max-width:360px){#storeScreen .store-header{gap:8px;padding-inline:10px}.shelf article{padding:12px;gap:10px}}
 </style>
 </head>
 <body>
@@ -566,6 +578,7 @@ textarea{resize:vertical;min-height:76px;}
     <div class="store-header">
       <button class="store-back-btn" onclick="showScreen('landingScreen')">← العودة</button>
       <div class="store-header-title">🛍 متجر دادا</div>
+      <button id="openLibrary"><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M12 6Q7 3 2 5V19Q7 17 12 20Q17 17 22 19V5Q17 3 12 6V20"/></svg>مكتبتي</button>
     </div>
     <div class="store-listing" id="storeListing">
       <!-- بطاقة: دليل الفطام -->
@@ -602,6 +615,32 @@ textarea{resize:vertical;min-height:76px;}
 <!-- ════════════════════════════════ -->
 <!-- صفحة تفاصيل المنتج             -->
 <!-- ════════════════════════════════ -->
+<div id="libraryScreen" class="screen">
+  <div class="store-page">
+    <div class="store-header">
+      <button class="store-back-btn" id="leaveLibrary">← المتجر</button>
+      <div class="store-header-title">مكتبتي</div>
+    </div>
+    <main class="shelf">
+      <h1 tabindex="-1" id="shelfTitle">أهلًا ماما سارة 💛</h1>
+      <p>هنا تلقين كل مشترياتك من دادا.</p>
+      <div id="shelfItems"></div>
+      <small>معاينة بمشتريات وهمية فقط. التحميل غير مفعّل.</small>
+    </main>
+  </div>
+</div>
+<template id="shelfItem">
+  <article>
+    <img alt="">
+    <div>
+      <h2></h2>
+      <small></small>
+      <button class="shelf-download"></button>
+      <div role="status"></div>
+    </div>
+  </article>
+</template>
+
 <div id="checkoutScreen" class="screen">
   <div class="store-page">
     <div class="store-header">
@@ -1187,7 +1226,7 @@ const deleteClient  = async(code)=>{
 // UI
 const $=id=>document.getElementById(id);
 const showScreen=id=>{
-  if(!user && !['landingScreen','loginScreen','storeScreen','productDetailScreen','checkoutScreen','receiptScreen',
+  if(!user && !['landingScreen','loginScreen','storeScreen','libraryScreen','productDetailScreen','checkoutScreen','receiptScreen',
     'privacyScreen','termsScreen','refundScreen'].includes(id)) id='loginScreen';
   $('stageStore').hidden=!['homeScreen','appScreen'].includes(id);
   document.body.classList.toggle('consultant-view',!!user?.isConsultant);document.querySelectorAll('.screen').forEach(s=>{s.classList.remove('active');s.scrollTop=0;});const el=$(id);if(el){el.classList.add('active');el.scrollTop=0;}document.documentElement.classList.toggle('landing-active',id==='landingScreen');document.documentElement.classList.toggle('login-active',id==='loginScreen');};
@@ -3187,6 +3226,34 @@ let detailCarouselIdx = 0;
 let rfStarVal = 0;
 
 // ─── فتح المتجر ───────────────────────────────
+// Staging fixtures only. Do not infer purchases from a checkout preview.
+$('openLibrary').onclick = () => {
+  const items = $('shelfItems');
+  items.replaceChildren();
+  for(const [id,date,label] of [
+    ['sijil','15 نوفمبر 2025','تحميل السجل'],
+    ['weaning','12 نوفمبر 2025','تحميل الدليل']
+  ]){
+    const product = STORE_PRODUCTS[id];
+    const card = $('shelfItem').content.firstElementChild.cloneNode(true);
+    card.querySelector('img').src = product.images[0];
+    card.querySelector('h2').textContent = product.name;
+    card.querySelector('small').textContent = 'تاريخ الشراء · '+date;
+    const button = card.querySelector('button');
+    button.textContent = label;
+    button.onclick = () => {
+      card.querySelector('[role=status]').textContent = 'هذه معاينة فقط، ما تم تنزيل أي ملف.';
+    };
+    items.append(card);
+  }
+  showScreen('libraryScreen');
+  $('shelfTitle').focus({preventScroll:true});
+};
+$('leaveLibrary').onclick = () => {
+  goToStore();
+  $('openLibrary').focus();
+};
+
 function goToStore() {
   showScreen('storeScreen');
 }
