@@ -33,7 +33,7 @@ vm.runInNewContext(source+html.slice(html.indexOf('async function restoreMother'
 {
  const session={isConsultant:true}, buttons=[{},{}], issued=[];
  const el={querySelectorAll:q=>q==='.journey-link'?buttons:[]};
- const scope={el,session,user:session,clients:[{code:'OLD'},{code:'NEW',ownerUid:'fake'}],
+ const scope={linkJourneyAccount:c=>assert.equal(c.code,'OLD'),el,session,user:session,clients:[{code:'OLD'},{code:'NEW',ownerUid:'fake'}],
    auth:{currentUser:{uid:'admin'}},consultantUid:'admin',alert:()=>{},issueJourney:c=>issued.push(c.code)};
  assert(!html.includes('style="display:none" class="compare-btn journey-link"'));
  vm.runInNewContext(html.slice(html.indexOf("  el.querySelectorAll('.journey-link')"),html.indexOf("  el.querySelectorAll('.dates-link')")),scope);
@@ -42,3 +42,20 @@ vm.runInNewContext(source+html.slice(html.indexOf('async function restoreMother'
  buttons[1].onclick();
  assert.deepEqual(issued,['NEW']);
 }
+
+(async()=>{
+ const client={name:'Demo',code:'ABC123',createdAt:'test'};
+ let current={...client},writes=[],refresh=0;
+ const scope={auth:{currentUser:{uid:'admin'}},user:{isConsultant:true},consultantUid:'admin',
+   crypto:require('node:crypto').webcrypto,confirm:()=>true,alert:()=>{},initializeApp:()=>({}),firebaseConfig:{},
+   getAuth:()=>({}),setPersistence:async()=>{},inMemoryPersistence:{},codeToEmail:()=> 'fake@example.org',codeToPassword:()=> 'mock',
+   signInWithEmailAndPassword:async(_,email)=>({user:{uid:'testuid',email}}),signOut:async()=>{},deleteApp:async()=>{},
+   doc:()=>({}),db:{},renderClients:async()=>refresh++,runTransaction:async (_,fn)=>fn({get:async()=>({data:()=>current}),update:(_,d)=>writes.push({...d})})};
+ vm.runInNewContext(html.slice(html.indexOf('async function linkJourneyAccount'),html.indexOf('async function issueJourney')),scope);
+ await scope.linkJourneyAccount(client,{});
+ assert.deepEqual(writes,[{ownerUid:'testuid'}]);
+ for(current of [undefined,{...client,ownerUid:'other'},{...client,createdAt:'changed'}])await scope.linkJourneyAccount(client,{});
+ current=client;scope.user.isConsultant=false;await scope.linkJourneyAccount(client,{});
+ assert.equal(writes.length,1);assert.equal(refresh,1);
+ console.log('Link checks passed');
+})();
