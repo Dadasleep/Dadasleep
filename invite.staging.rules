@@ -1,0 +1,21 @@
+// Inside match /databases/{database}/documents, staging only
+match /journeyKeys/{owner} {
+  allow read, write: if isConsultant();
+}
+match /journeyInvites/{key} {
+  function currentInvite() {
+    let d = resource.data;
+    return request.auth != null
+      && request.auth.token.firebase.sign_in_provider == 'anonymous'
+      && request.time < d.created + duration.value(24, 'h')
+      && get(/databases/$(database)/documents/journeyKeys/$(d.owner)).data.key == key
+      && get(/databases/$(database)/documents/clients/$(d.code)).data.ownerUid == d.owner;
+  }
+  allow create, delete: if isConsultant();
+  allow update: if currentInvite() && resource.data.claimant == null
+    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['claimant','claimed'])
+    && request.resource.data.claimant == request.auth.uid
+    && request.resource.data.claimed == request.time;
+  allow get: if currentInvite() && resource.data.claimant == request.auth.uid
+    && request.time < resource.data.claimed + duration.value(60, 's');
+}
