@@ -425,6 +425,18 @@ textarea{resize:vertical;min-height:76px;}
 .shelf-download{background:#527651;color:white;margin-top:10px}
 .shelf [role=status]{font-size:14px;color:#38583b}
 @media(max-width:360px){#storeScreen .store-header{gap:8px;padding-inline:10px}.shelf article{padding:12px;gap:10px}}
+#libraryScreen .shelf{overflow-wrap:anywhere}
+#libraryScreen [hidden]{display:none}
+#libraryScreen .shop-panel{margin-top:18px;background:white;padding:20px;border-radius:18px;box-shadow:var(--shadow)}
+#shopForm label{display:block;margin:10px 0;font-size:15px;font-weight:600}
+#shopForm input{font-size:16px;margin-top:5px}
+.shop-link{border:none;background:none;font:600 15px Tajawal,sans-serif;color:#41634a;padding:10px 0;cursor:pointer}
+#shopForm .line{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+#shopForm .store-buy-btn{background:#527651;margin:12px 0}
+#shopForm button:disabled{opacity:.6;cursor:wait}
+#shopNotice:not(:empty){padding:12px;border-radius:12px;background:#fff4dd;color:#614922;margin-top:12px}
+#shopMember{text-align:center}
+#shopMember .shelf-download{margin:18px auto}
 </style>
 </head>
 <body>
@@ -622,10 +634,39 @@ textarea{resize:vertical;min-height:76px;}
       <div class="store-header-title">مكتبتي</div>
     </div>
     <main class="shelf">
-      <h1 tabindex="-1" id="shelfTitle">أهلًا ماما سارة 💛</h1>
-      <p>هنا كل مشترياتك من دادا</p>
+      <h1 tabindex="-1" id="shelfTitle">أهلًا بكِ في مكتبتك 💛</h1>
+      <p id="shopIntro"></p>
+      <div id="shopNotice" role="status"></div>
+      <form id="shopForm" class="shop-panel">
+        <label id="shopNameLabel" hidden>الاسم الأول
+          <input class="review-input" id="shopName" autocomplete="given-name" maxlength="40" pattern=".*\S.*">
+        </label>
+        <label>البريد الإلكتروني
+          <input class="review-input" id="shopEmail" type="email" autocomplete="username" dir="ltr" required placeholder="name@example.com">
+        </label>
+        <div id="shopSecret">
+          <label>كلمة المرور
+            <input class="review-input" id="shopPass" type="password" autocomplete="current-password" dir="ltr" required>
+          </label>
+          <small id="shopHint" hidden>اختاري 8 أحرف على الأقل وكلمة مرور خاصة بالتجربة.</small>
+          <div class="line">
+            <button type="button" class="shop-link" id="shopReveal">إظهار كلمة المرور</button>
+            <button type="button" class="shop-link" id="shopForgot">نسيتِ كلمة المرور؟</button>
+          </div>
+        </div>
+        <button class="store-buy-btn" id="shopSubmit">تسجيل الدخول</button>
+        <button type="button" class="shop-link" id="shopSwitch"></button>
+        <small>حساب المتجر التجريبي منفصل عن رحلة النوم. استخدمي بريدًا تجريبيًا تملكينه.</small>
+      </form>
+      <div id="shopMember" class="shop-panel" hidden>
+        <small id="shopAddress" dir="ltr"></small>
+        <p>مكتبتك فاضية حاليًا. الطلبات التجريبية ما تضيف منتجات لمكتبتك.</p>
+        <button class="shelf-download" onclick="goToStore()">تصفحي المتجر</button><br>
+        <button class="shop-link" id="shopLogout">تسجيل الخروج من المتجر</button>
+      </div>
+      <details id="shopExamples" hidden><summary class="shop-link">شاهدي مثالًا للمكتبة</summary>
       <div id="shelfItems"></div>
-      <small>معاينة بمشتريات وهمية فقط. التحميل غير مفعّل.</small>
+      <small>معاينة بمشتريات وهمية فقط. التحميل غير مفعّل.</small></details>
     </main>
   </div>
 </div>
@@ -664,7 +705,9 @@ textarea{resize:vertical;min-height:76px;}
           <label>البريد الإلكتروني<input class="review-input" type="email" dir="ltr" autocomplete="email" required placeholder="name@example.com"></label>
           <small>بعد تفعيل الدفع، بنرسل رابط التحميل على هذا البريد.</small>
         </div>
-        <p id="orderLogin" hidden>تسجيل الدخول للمكتبة غير متاح في هذه التجربة. اختاري المتابعة كزائرة لتجربة الطلب.</p>
+        <div id="orderLogin" hidden><span id="orderAddress" dir="ltr" style="overflow-wrap:anywhere"></span>
+          <button type="button" class="shop-link" id="orderSignIn">الدخول لحساب المتجر</button>
+        </div>
       </section>
       <section>
         <h2>ملخص الطلب</h2>
@@ -1108,7 +1151,7 @@ textarea{resize:vertical;min-height:76px;}
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
 import { getFirestore, doc, setDoc, getDoc, collection, getDocs, deleteDoc, addDoc, query, where, orderBy } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
-import { getAuth, setPersistence, browserLocalPersistence, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, deleteUser, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
+import { updateProfile, sendPasswordResetEmail, getAuth, setPersistence, browserLocalPersistence, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, deleteUser, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
 
 const consultantUid = 'U83GxhykLVgRpwcLoz9WkU8ovr43';
 async function stagingConfig(){
@@ -1259,6 +1302,7 @@ function startCheckout(p){
   $('orderSaving').hidden = !p.priceOld;
   $('orderDiscount').textContent = p.priceOld ? '−' + (parseFloat(p.priceOld) - parseFloat(p.priceNew)) + ' ريال' : '';
   $('orderTotal').textContent = $('orderPrice').textContent = p.priceNew;
+  if(member) checkoutForm.elements.mode.value='login';
   updateCheckout();
   showScreen('checkoutScreen');
 }
@@ -1266,8 +1310,11 @@ function updateCheckout(){
   const guest = checkoutForm.elements.mode.value === 'guest';
   $('orderGuest').hidden = !guest;
   $('orderLogin').hidden = guest;
-  $('orderPay').disabled = !guest;
-  $('orderPay').style.opacity = guest ? 1 : 0.5;
+  $('orderGuest').querySelectorAll('input').forEach(input=>input.disabled=!guest);
+  $('orderAddress').textContent = guest ? '' : member?.email || '';
+  $('orderSignIn').hidden = !!member;
+  $('orderPay').disabled = !guest && !member;
+  $('orderPay').style.opacity = $('orderPay').disabled ? 0.5 : 1;
 }
 checkoutForm.addEventListener('input', updateCheckout);
 checkoutForm.querySelectorAll('[data-policy]').forEach(btn => {
@@ -1287,8 +1334,10 @@ checkoutForm.onsubmit = event => {
   $('receiptCover').src = product.images[0];
   $('receiptProduct').textContent = '📖 '+product.name;
   $('previewDownload').textContent = 'تحميل '+item;
-  $('receiptSuccess').hidden = $('receiptAccount').hidden = failed;
-  $('retryCheckout').hidden = $('backToShop').hidden = !failed;
+  $('receiptSuccess').hidden = failed;
+  $('receiptAccount').hidden = failed || !!member;
+  $('retryCheckout').hidden = !failed;
+  $('backToShop').hidden = !failed && !member;
   $('receiptMessage').textContent = '';
   showScreen('receiptScreen');
   $('receiptTitle').focus({preventScroll:true});
@@ -1303,7 +1352,12 @@ function previewNotice(text){
   $('receiptMessage').scrollIntoView({block:'nearest'});
 }
 $('previewDownload').onclick = () => previewNotice('هذه معاينة فقط، ما تم تنزيل أي ملف.');
-$('previewAccount').onclick = () => previewNotice('هذه معاينة فقط، ما تم إنشاء حساب أو حفظ بياناتك.');
+$('previewAccount').onclick = () => {
+  if(member) return openShop();
+  $('shopName').value=$('orderName').value.trim();
+  $('shopEmail').value=$('orderGuest').querySelector('[type=email]').value;
+  openShop('signup');
+};
 
 // goToStore defined below with carousel init
 const showAlert=(el,msg,type='error')=>{el.className=`alert alert-${type}`;el.textContent=msg;el.style.display='block';setTimeout(()=>el.style.display='none',4000);};
@@ -3227,7 +3281,7 @@ let rfStarVal = 0;
 
 // ─── فتح المتجر ───────────────────────────────
 // Staging fixtures only. Do not infer purchases from a checkout preview.
-$('openLibrary').onclick = () => {
+function renderExamples(){
   const items = $('shelfItems');
   items.replaceChildren();
   for(const [id,date,label] of [
@@ -3246,12 +3300,145 @@ $('openLibrary').onclick = () => {
     };
     items.append(card);
   }
+}
+
+// The store uses its own persistent session in the same staging Auth project.
+const shopAuth=getAuth(initializeApp(firebaseConfig,'store'));
+let member=null, shopMode='login', returnToOrder=false, shopBusy=false;
+const shopReady=setPersistence(shopAuth,browserLocalPersistence)
+  .then(()=>shopAuth.authStateReady()).then(()=>true).catch(()=>false);
+function isShopUser(account){
+  return !!account?.email && account.uid!==consultantUid &&
+    !account.email.toLowerCase().endsWith('@clients.dadasleep.internal');
+}
+function resetSecret(){
+  $('shopPass').value='';
+  $('shopPass').type='password';
+  $('shopReveal').textContent='إظهار كلمة المرور';
+}
+function drawShop(mode='login'){
+  shopMode=mode;
+  const signup=mode==='signup', reset=mode==='reset';
+  resetSecret();
+  $('shopNotice').textContent='';
+  $('shopForm').hidden=!!member;
+  $('shopMember').hidden=$('shopExamples').hidden=!member;
+  $('shopExamples').open=false;
+  $('shopAddress').textContent=member?.email||'';
+  $('shelfTitle').textContent=member ? (member.displayName ? 'أهلًا ماما '+member.displayName+' 💛' : 'أهلًا بكِ 💛')
+    : reset ? 'استعادة كلمة المرور' : signup ? 'إنشاء حسابي' : 'أهلًا بكِ في مكتبتك 💛';
+  $('shopIntro').textContent=member ? 'هنا كل مشترياتك من دادا'
+    : reset ? 'أدخلي بريدك عشان نرسل لكِ رابط تغيير كلمة المرور.'
+    : signup ? 'سجلي حسابك في دادا حتى توصلي لمشترياتك في أي وقت' : 'سجّلي دخولك للوصول إلى مشترياتك من دادا.';
+  $('shopNameLabel').hidden=$('shopHint').hidden=!signup;
+  $('shopName').disabled=!signup;
+  $('shopName').required=signup;
+  $('shopSecret').hidden=$('shopPass').disabled=reset;
+  $('shopPass').autocomplete=signup?'new-password':'current-password';
+  $('shopPass').minLength=signup?8:1;
+  $('shopForgot').hidden=signup;
+  $('shopSubmit').textContent=reset?'إرسال رابط الاستعادة':signup?'إنشاء حسابي':'تسجيل الدخول';
+  $('shopSwitch').textContent=mode==='login'?'إنشاء حساب جديد':'العودة لتسجيل الدخول';
+  $('leaveLibrary').textContent=returnToOrder?'← إتمام الطلب':'← المتجر';
+}
+function openShop(mode='login',order=false){
+  returnToOrder=order;
+  drawShop(mode);
   showScreen('libraryScreen');
   $('shelfTitle').focus({preventScroll:true});
+}
+function leaveShop(){
+  resetSecret();
+  if(returnToOrder){
+    returnToOrder=false;
+    updateCheckout();
+    showScreen('checkoutScreen');
+  }else{
+    goToStore();
+    $('openLibrary').focus();
+  }
+}
+$('openLibrary').onclick=()=>openShop();
+$('leaveLibrary').onclick=leaveShop;
+$('orderSignIn').onclick=()=>openShop('login',true);
+$('shopExamples').ontoggle=()=>{if($('shopExamples').open) renderExamples();};
+$('shopSwitch').onclick=()=>drawShop(shopMode==='login'?'signup':'login');
+$('shopForgot').onclick=()=>drawShop('reset');
+$('shopReveal').onclick=()=>{
+  const show=$('shopPass').type==='password';
+  $('shopPass').type=show?'text':'password';
+  $('shopReveal').textContent=show?'إخفاء كلمة المرور':'إظهار كلمة المرور';
 };
-$('leaveLibrary').onclick = () => {
-  goToStore();
-  $('openLibrary').focus();
+function syncMember(account){
+  member=isShopUser(account)?account:null;
+  updateCheckout();
+  if($('libraryScreen').classList.contains('active')) drawShop(shopMode);
+  if(!member){
+    $('shopAddress').textContent='';
+    $('shelfTitle').textContent='أهلًا بكِ في مكتبتك 💛';
+    $('shopMember').hidden=$('shopExamples').hidden=true;
+  }
+}
+onAuthStateChanged(shopAuth,account=>{
+  if(!shopBusy && (account || member)) syncMember(account);
+});
+$('shopLogout').onclick=async()=>{
+  try{
+    await signOut(shopAuth);
+    checkoutForm.reset();
+    $('shopForm').reset();
+    syncMember(null);
+    drawShop();
+  }catch{ $('shopNotice').textContent='تعذر تسجيل الخروج، حاولي مرة ثانية.'; }
+};
+$('shopForm').onsubmit=async event=>{
+  event.preventDefault();
+  if(shopBusy || member) return;
+  const email=$('shopEmail').value.trim(), pass=$('shopPass').value;
+  const notice=$('shopNotice');
+  if(email.toLowerCase().endsWith('@clients.dadasleep.internal')){
+    notice.textContent='استخدمي بريد المتجر الخاص بكِ.';return;
+  }
+  shopBusy=true;
+  const controls=document.querySelectorAll('#shopForm button,#leaveLibrary');
+  controls.forEach(b=>b.disabled=true);
+  notice.textContent='لحظة من فضلك…';
+  try{
+    if(!await shopReady) throw Error('storage');
+    if(shopMode==='reset'){
+      await sendPasswordResetEmail(shopAuth,email).catch(e=>{
+        if(e.code!=='auth/user-not-found') throw e;
+      });
+      drawShop();
+      notice.textContent='إذا كان البريد مسجّلًا، راجعي بريدك ومجلد الرسائل غير المرغوب فيها لرابط الاستعادة.';
+      return;
+    }
+    const signup=shopMode==='signup';
+    if(signup && pass.length<8){notice.textContent='اختاري كلمة مرور من 8 أحرف على الأقل.';return;}
+    const login=signup?createUserWithEmailAndPassword:signInWithEmailAndPassword;
+    const result=await login(shopAuth,email,pass);
+    if(!isShopUser(result.user)){
+      await signOut(shopAuth);
+      throw Error('role');
+    }
+    let nameSaved=true;
+    if(signup) await updateProfile(result.user,{displayName:$('shopName').value.trim()}).catch(()=>{nameSaved=false;});
+    $('shopForm').reset();
+    syncMember(result.user);
+    if(returnToOrder) leaveShop();
+    else if(!nameSaved) notice.textContent='تم إنشاء الحساب، لكن تعذر حفظ الاسم.';
+  }catch(e){
+    resetSecret();
+    notice.textContent=e.code==='auth/too-many-requests'?'انتظري قليلًا قبل المحاولة مرة ثانية.'
+      : e.code==='auth/network-request-failed'?'تحققي من اتصال الإنترنت وحاولي مجددًا.'
+      : e.message==='storage'?'تعذّر حفظ جلسة المتجر. تحققي من إعدادات المتصفح.'
+      : shopMode==='reset'?'تعذّر إرسال الرابط. تحققي من البريد وحاولي مجددًا.'
+      : shopMode==='signup'?'تعذّر إنشاء الحساب. تأكدي من البيانات أو جرّبي تسجيل الدخول.'
+      :'تعذّر الدخول. تأكدي من بريد المتجر وكلمة المرور.';
+  }finally{
+    shopBusy=false;
+    controls.forEach(b=>b.disabled=false);
+  }
 };
 
 function goToStore() {
