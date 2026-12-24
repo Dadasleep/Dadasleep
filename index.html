@@ -3403,6 +3403,7 @@ $('shopForm').onsubmit=async event=>{
   const controls=document.querySelectorAll('#shopForm button,#leaveLibrary');
   controls.forEach(b=>b.disabled=true);
   notice.textContent='لحظة من فضلك…';
+  let authenticated=false;
   try{
     if(!await shopReady) throw Error('storage');
     if(shopMode==='reset'){
@@ -3421,6 +3422,7 @@ $('shopForm').onsubmit=async event=>{
       await signOut(shopAuth);
       throw Error('role');
     }
+    authenticated=true;
     let nameSaved=true;
     if(signup) await updateProfile(result.user,{displayName:$('shopName').value.trim()}).catch(()=>{nameSaved=false;});
     $('shopForm').reset();
@@ -3429,12 +3431,22 @@ $('shopForm').onsubmit=async event=>{
     else if(!nameSaved) notice.textContent='تم إنشاء الحساب، لكن تعذر حفظ الاسم.';
   }catch(e){
     resetSecret();
-    notice.textContent=e.code==='auth/too-many-requests'?'انتظري قليلًا قبل المحاولة مرة ثانية.'
+    // Only show safe Firebase error identifiers, never raw messages or account details.
+    const code=/^auth\/[a-z-]+$/.test(e.code||'') ? e.code : '';
+    notice.textContent=authenticated?'تم تسجيل الدخول، لكن تعذّر عرض المكتبة. حدّثي الصفحة وافتحي مكتبتي.'
+      : e.message==='role'?'هذا الحساب مخصص لرحلة النوم. استخدمي حساب المتجر.'
+      : code==='auth/user-disabled'?'الحساب معطّل. تواصلي مع دادا للمساعدة.'
+      : code==='auth/invalid-email'?'تحققي من كتابة البريد الإلكتروني.'
+      : code==='auth/too-many-requests'?'انتظري قليلًا قبل المحاولة مرة ثانية.'
       : e.code==='auth/network-request-failed'?'تحققي من اتصال الإنترنت وحاولي مجددًا.'
       : e.message==='storage'?'تعذّر حفظ جلسة المتجر. تحققي من إعدادات المتصفح.'
       : shopMode==='reset'?'تعذّر إرسال الرابط. تحققي من البريد وحاولي مجددًا.'
       : shopMode==='signup'?'تعذّر إنشاء الحساب. تأكدي من البيانات أو جرّبي تسجيل الدخول.'
-      :'تعذّر الدخول. تأكدي من بريد المتجر وكلمة المرور.';
+      : ['auth/invalid-credential','auth/invalid-login-credentials','auth/wrong-password','auth/user-not-found'].includes(code)
+        ? 'ما تطابقت بيانات الدخول. اكتبي البريد وكلمة المرور الجديدة يدويًا بدل التعبئة التلقائية.'
+        : 'تعذّر إكمال تسجيل الدخول. حاولي لاحقًا.';
+    if(code) notice.textContent+=' ('+code+')';
+    notice.scrollIntoView({block:'nearest'});
   }finally{
     shopBusy=false;
     controls.forEach(b=>b.disabled=false);

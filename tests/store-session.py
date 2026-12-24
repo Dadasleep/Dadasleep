@@ -11,7 +11,8 @@ function onAuthStateChanged(a,cb){setTimeout(()=>cb(null),1)}
 async function setPersistence(a,p){if(a.name!=='store'||p!==browserLocalPersistence)throw Error()}
 async function signOut(a){if(a.name!=='store')throw Error()}
 async function signInWithEmailAndPassword(a,email,p){
- if(a.name!=='store'||p==='incorrect')throw Error();
+ if(a.name!=='store')throw Error();
+ if(p==='incorrect')throw Object.assign(Error(),{code:'auth/invalid-credential'});
  return {user:{uid:email==='admin@example.org'?consultantUid:'demo',email}};
 }
 const createUserWithEmailAndPassword=signInWithEmailAndPassword;
@@ -38,6 +39,8 @@ with sync_playwright() as w:
             p.fill('#shopPass',password)
             p.click('#shopSubmit')
             assert p.is_visible('#shopForm') and not p.is_visible('#shopMember')
+            expected='رحلة النوم' if email.startswith('admin') else 'auth/invalid-credential'
+            assert expected in p.inner_text('#shopNotice')
         p.click('#leaveLibrary')
         p.locator('.store-card').first.click()
         p.click('#detailBuyBtn')
