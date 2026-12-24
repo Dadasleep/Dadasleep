@@ -29,3 +29,16 @@ vm.runInNewContext(source+html.slice(html.indexOf('async function restoreMother'
  await assert.rejects(ctx.redeemJourney(latest),/used/);
  console.log('Invitation UI mock passed');
 })();
+
+{
+ const session={isConsultant:true}, buttons=[{},{}], issued=[];
+ const el={querySelectorAll:q=>q==='.journey-link'?buttons:[]};
+ const scope={el,session,user:session,clients:[{code:'OLD'},{code:'NEW',ownerUid:'fake'}],
+   auth:{currentUser:{uid:'admin'}},consultantUid:'admin',alert:()=>{},issueJourney:c=>issued.push(c.code)};
+ assert(!html.includes('style="display:none" class="compare-btn journey-link"'));
+ vm.runInNewContext(html.slice(html.indexOf("  el.querySelectorAll('.journey-link')"),html.indexOf("  el.querySelectorAll('.dates-link')")),scope);
+ buttons.forEach(b=>b.onclick());
+ scope.user=null;
+ buttons[1].onclick();
+ assert.deepEqual(issued,['NEW']);
+}

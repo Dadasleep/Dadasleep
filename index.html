@@ -2928,7 +2928,7 @@ async function issueJourney(client,btn){
     const message='أهلًا ماما '+client.name+' 💛\nجهزت لك مساحتك في دادا. افتحي الرابط من متصفح جوالك لبدء رحلة النوم. الرابط خاص فيك، لمرة واحدة خلال ٢٤ ساعة. لا تشاركينه مع أحد.\n'+location.origin+location.pathname+'?invite=2#journey='+key;
     try{await navigator.clipboard.writeText(message);alert('نسخت لك رسالة الترحيب. تأكدي من محادثة الأم قبل الإرسال.');}
     catch{prompt('انسخي رسالة الترحيب كاملة',message);}
-  }catch{alert('تعذّر إنشاء الدعوة. تأكدي من الاتصال وصلاحيات الكواليس.');}
+  }catch(e){alert(e.code==='permission-denied'?'تعذّر إنشاء الدعوة بسبب صلاحيات Firebase.':'تعذّر إنشاء الدعوة. تأكدي من الاتصال وحاولي مجددًا.');}
   finally{btn.disabled=false;}
 }
 async function redeemJourney(key,progress=()=>{}){
@@ -2979,7 +2979,7 @@ async function renderClients(){
       </div>
       <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;justify-content:flex-end">
         <button class="compare-btn case-link">ملخص الحالة</button>
-        <button style="display:none" class="compare-btn journey-link">نسخ رسالة الترحيب</button>
+        <button type="button" class="compare-btn journey-link">نسخ رسالة الترحيب</button>
         <button class="compare-btn dates-link">المواعيد</button>
         <button class="compare-btn plan-link">خطة طفلي</button>
         <button class="compare-btn compare-link">مقارنة النوم</button>
@@ -2989,17 +2989,21 @@ async function renderClients(){
         <button onclick="confirmDeleteAsync('${c.code}','${c.name}')" style="background:#fdeaea;border:none;border-radius:8px;padding:5px 8px;color:#c0392b;font-size:12px;cursor:pointer;font-family:'Tajawal',sans-serif;font-weight:600">🗑</button>
       </div>
     </div>`).join('');
-  if(auth.currentUser?.uid===consultantUid && clients.some(c=>c.ownerUid)){
-    const buttons=el.querySelectorAll('.journey-link');
-    getDocFromServer(doc(db,'journeyKeys','availability')).then(()=>{
-      if(user!==session)return;
-      buttons.forEach((btn,i)=>{
-        if(!clients[i].ownerUid)return;
-        btn.onclick=()=>issueJourney(clients[i],btn);
-        btn.style.display='';
-      });
-    }).catch(()=>{}); // Keep code login available before invitation rules are enabled.
-  }
+  el.querySelectorAll('.journey-link').forEach((btn,i)=>{
+    const client=clients[i];
+    if(!client.ownerUid){
+      btn.textContent='رسالة الترحيب · الدخول بالكود فقط';
+      btn.onclick=()=>alert('هذا الملف غير مرتبط بمعرّف حساب. استخدمي كود العميلة الحالي، ولا تحذفي ملفها.');
+      return;
+    }
+    btn.onclick=()=>{
+      if(user!==session || auth.currentUser?.uid!==consultantUid){
+        alert('انتهت جلسة المستشارة. سجّلي الدخول مجددًا.');
+        return;
+      }
+      return issueJourney(client,btn);
+    };
+  });
   el.querySelectorAll('.dates-link').forEach((btn,i)=>btn.onclick=()=>editDates(clients[i]));
   el.querySelectorAll('.case-link').forEach((btn,i)=>btn.onclick=()=>openCase(clients[i]));
   el.querySelectorAll('.plan-link').forEach((btn,i)=>btn.onclick=()=>openPlan(clients[i]));
