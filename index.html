@@ -997,7 +997,6 @@ textarea{resize:vertical;min-height:76px;}
     <div class="home-welcome" id="homeWelcome">أهلاً! 💛</div>
   </div>
   <div class="home-body">
-    <div class="calendar-note section-card" id="homeDates" hidden></div>
     <div class="home-card" onclick="goToProfile()">
       <div class="home-card-icon">👶🏻</div>
       <div style="flex:1"><div class="home-card-title">ملف الطفل</div><div class="home-card-sub">معلومات الطفل وأسئلة التقييم</div></div>
@@ -1103,10 +1102,13 @@ textarea{resize:vertical;min-height:76px;}
 </div>
 
 <script type="module">
-import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
-import { getFirestore, doc, setDoc, getDoc, collection, getDocs, deleteDoc, addDoc, query, where, orderBy } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
-import { getAuth, setPersistence, browserLocalPersistence, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, deleteUser, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
+import { deleteApp, initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+import { writeBatch, updateDoc, getDocFromServer, serverTimestamp, getFirestore, doc, setDoc, getDoc, collection, getDocs, deleteDoc, addDoc, query, where, orderBy } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+import { signInAnonymously, inMemoryPersistence, getAuth, setPersistence, browserLocalPersistence, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, deleteUser, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
 
+const journeyFragment=location.hash.startsWith('#journey=') ? location.hash.slice(9) : (new URLSearchParams(location.search).has('invite') ? '' : null);
+if(journeyFragment!==null)history.replaceState(null,'',location.pathname);
+const consultantUid='6YKV92lZuKWGAMZPMppMwPaupuS2';
 const firebaseConfig = {
   apiKey:"AIzaSyAYOCGub1ibYfTZR9ms9THXFSRKAHYtDJ8",
   authDomain:"dada-sleep.firebaseapp.com",
@@ -1434,6 +1436,7 @@ onAuthStateChanged(auth, async (fbUser)=>{
   if(!fbUser) return; // تبقى على شاشة الدخول كما هي
   const emailLower=(fbUser.email||'').toLowerCase();
   if(!emailLower.endsWith('@clients.dadasleep.internal')){
+    if(fbUser.uid!==consultantUid)return signOut(auth);
     user={name:'المستشارة',code:'CONSULTANT',isConsultant:true};
     enterConsultantApp();
     return;
@@ -1447,6 +1450,8 @@ onAuthStateChanged(auth, async (fbUser)=>{
       return;
     }
     const data=snap.data();
+    if(auth.currentUser?.uid!==fbUser.uid)return;
+    if(data.ownerUid && data.ownerUid!==fbUser.uid)return signOut(auth);
     user={name:data?.name||'',code,diaryStart:data.diaryStart,followStart:data.followStart,callDate:data.callDate,callTime:data.callTime,days:Number(data?.days)||5,isConsultant:false};
     viewingClient=null;
     currentDay=1;
@@ -1705,7 +1710,7 @@ async function submitSurvey(){
 }
 
 // HOME
-function showHome(){displaySchedule();showScreen('homeScreen');$('homeWelcome').textContent=`أهلاً ${user.name}! 💛`;}
+function showHome(){showScreen('homeScreen');$('homeWelcome').textContent=`أهلاً ${user.name}! 💛`;}
 function goToProfile(){return startSurvey();}
 function goHome(){user?.isConsultant?enterConsultantApp():showHome();}
 
@@ -2816,14 +2821,6 @@ function validDates(d,days){
   }
   return true;
 }
-function displaySchedule(){
-  const el=$('homeDates');
-  el.textContent=scheduleText(user||{});el.hidden=!el.textContent;
-  if(user?.diaryStart){
-    const last=shiftDate(user.diaryStart,(user.days||5)-1);
-    el.textContent+='\nصباح '+calendarDate(last,1)+' سجّلي وقت الاستيقاظ النهائي في آخر يوم بالمفكرة.';
-  }
-}
 async function editDates(client){
   if(!user?.isConsultant)return;
   const session=user,box=$('datePanel');
@@ -2907,6 +2904,65 @@ async function openCase(client){
     };
   }catch{body.textContent='تعذّر تحميل ملخص الحالة. أعيدي المحاولة.';}
 }
+async function restoreMother(fbUser,code){
+    const snap=await getDoc(doc(db,'clients',code));
+    if(auth.currentUser?.uid!==fbUser.uid) throw Error("session");
+    const data=snap.data();
+    if(data?.ownerUid!==fbUser.uid) {await signOut(auth);throw Error("owner");}
+    user={name:data?.name||'',code,diaryStart:data.diaryStart,followStart:data.followStart,callDate:data.callDate,callTime:data.callTime,days:Number(data?.days)||5,isConsultant:false};
+    viewingClient=null;
+    currentDay=1;
+}
+
+async function issueJourney(client,btn){
+  if(auth.currentUser?.uid!==consultantUid || !client.ownerUid)return;
+  if(!confirm('إنشاء دعوة لـ '+client.name+'؟ ستلغي أي دعوة سابقة لم تُستخدم.'))return;
+  btn.disabled=true;
+  try{
+    const key=Array.from(crypto.getRandomValues(new Uint8Array(32)),n=>n.toString(16).padStart(2,'0')).join('');
+    const batch=writeBatch(db);
+    batch.set(doc(db,'journeyKeys',client.ownerUid),{key});
+    batch.set(doc(db,'journeyInvites',key),{code:client.code,owner:client.ownerUid,created:serverTimestamp(),claimant:null});
+    await batch.commit();
+    if(auth.currentUser?.uid!==consultantUid)return;
+    const message='أهلًا ماما '+client.name+' 💛\nجهزت لك مساحتك في دادا. افتحي الرابط من متصفح جوالك لبدء رحلة النوم. الرابط خاص فيك، لمرة واحدة خلال ٢٤ ساعة. لا تشاركينه مع أحد.\n'+location.origin+location.pathname+'?invite=2#journey='+key;
+    try{await navigator.clipboard.writeText(message);alert('نسخت لك رسالة الترحيب. تأكدي من محادثة الأم قبل الإرسال.');}
+    catch{prompt('انسخي رسالة الترحيب كاملة',message);}
+  }catch{alert('تعذّر إنشاء الدعوة. تأكدي من الاتصال وصلاحيات الكواليس.');}
+  finally{btn.disabled=false;}
+}
+async function redeemJourney(key,progress=()=>{}){
+  if(!/^[a-f0-9]{64}$/.test(key))throw Error('invalid');
+  await auth.authStateReady();
+  if(auth.currentUser){
+    alert('فيه حساب رحلة نوم مفتوح على هذا الجهاز. تأكدي من الحساب قبل فتح الدعوة. إذا احتجتِ تبديل الحساب، سجّلي الخروج ثم افتحي الرابط من جديد.');
+    return;
+  }
+  const bridge=initializeApp(firebaseConfig,'journey-claim');
+  const guest=getAuth(bridge);
+  try{
+    await setPersistence(guest,inMemoryPersistence);
+    progress('التحقق من الجهاز');
+    const {user:visitor}=await signInAnonymously(guest);
+    const ref=doc(getFirestore(bridge),'journeyInvites',key);
+    progress('التحقق من الدعوة');
+    await updateDoc(ref,{claimant:visitor.uid,claimed:serverTimestamp()});
+    progress('قراءة الدعوة');
+    const {code,owner}=(await getDocFromServer(ref)).data();
+    if(auth.currentUser || !code || !owner)throw Error('session');
+    progress('تسجيل الدخول');
+    const result=await signInWithEmailAndPassword(auth,codeToEmail(code),codeToPassword(code));
+    if(result.user.uid!==owner){await signOut(auth);throw Error('owner');}
+    progress('فتح ملف الطفل');
+    await restoreMother(result.user,code);
+    if(auth.currentUser?.uid!==owner)throw Error('session');
+    showHome();
+  }finally{
+    if(guest.currentUser)await deleteUser(guest.currentUser).catch(()=>{});
+    await deleteApp(bridge).catch(()=>{});
+  }
+}
+
 async function renderClients(){
   const el=$('clientsList');if(!el)return;
   el.innerHTML='<div class="empty-state"><div class="empty-icon">⏳</div><div class="empty-text">جاري التحميل…</div></div>';
@@ -2923,6 +2979,7 @@ async function renderClients(){
       </div>
       <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;justify-content:flex-end">
         <button class="compare-btn case-link">ملخص الحالة</button>
+        <button style="display:none" class="compare-btn journey-link">نسخ رسالة الترحيب</button>
         <button class="compare-btn dates-link">المواعيد</button>
         <button class="compare-btn plan-link">خطة طفلي</button>
         <button class="compare-btn compare-link">مقارنة النوم</button>
@@ -2932,6 +2989,17 @@ async function renderClients(){
         <button onclick="confirmDeleteAsync('${c.code}','${c.name}')" style="background:#fdeaea;border:none;border-radius:8px;padding:5px 8px;color:#c0392b;font-size:12px;cursor:pointer;font-family:'Tajawal',sans-serif;font-weight:600">🗑</button>
       </div>
     </div>`).join('');
+  if(auth.currentUser?.uid===consultantUid && clients.some(c=>c.ownerUid)){
+    const buttons=el.querySelectorAll('.journey-link');
+    getDocFromServer(doc(db,'journeyKeys','availability')).then(()=>{
+      if(user!==session)return;
+      buttons.forEach((btn,i)=>{
+        if(!clients[i].ownerUid)return;
+        btn.onclick=()=>issueJourney(clients[i],btn);
+        btn.style.display='';
+      });
+    }).catch(()=>{}); // Keep code login available before invitation rules are enabled.
+  }
   el.querySelectorAll('.dates-link').forEach((btn,i)=>btn.onclick=()=>editDates(clients[i]));
   el.querySelectorAll('.case-link').forEach((btn,i)=>btn.onclick=()=>openCase(clients[i]));
   el.querySelectorAll('.plan-link').forEach((btn,i)=>btn.onclick=()=>openPlan(clients[i]));
@@ -3073,14 +3141,13 @@ async function addClient(){
     // تأكيد أخير أن الكود لم يُستخدم (حماية من تعارض نادر بين فتح النافذة والحفظ)
     const existing=await getDoc(doc(db,'clients',code));
     if(existing.exists()){showAlert(al,'حدث تعارض بالكود، أعيدي فتح النافذة لتوليد كود جديد');return;}
-    await saveClient(code,{name,childName,code,days,...dates,followupWeeks:2,createdAt:new Date().toISOString()});
-    // إنشاء حساب Firebase Authentication لهذه العميلة عبر التطبيق الفرعي
-    // (لا يؤثر على جلسة دخول المستشارة الحالية)
-    await createUserWithEmailAndPassword(authSecondary,codeToEmail(code),codeToPassword(code));
-    try{ await signOut(authSecondary); }catch{}
+    const created=await createUserWithEmailAndPassword(authSecondary,codeToEmail(code),codeToPassword(code));
+    try{
+      await saveClient(code,{name,childName,code,ownerUid:created.user.uid,days,...dates,followupWeeks:2,createdAt:new Date().toISOString()});
+    }finally{await signOut(authSecondary).catch(()=>{});}
     closeAddClientModal();
     await renderClients();
-    alert(`✅ تمت إضافة العميلة "${name}"\nالكود السري: ${code}\n\nأرسلي هذا الكود للعميلة (مثلاً عبر واتساب) لتسجّل دخولها.`);
+    alert(`✅ تمت إضافة العميلة "${name}"\nالكود السري: ${code}\n\nاحتفظي بالكود للدخول، أو استخدمي زر «نسخ رسالة الترحيب» عند توفره.`);
   }catch(e){
     console.error('❌ addClient:',e);
     showAlert(al,'حدث خطأ أثناء إنشاء حساب العميلة، حاولي مرة أخرى');
@@ -3422,6 +3489,36 @@ async function submitReviewForm() {
 }
 
 Object.assign(window,{chooseWakes,markWakes,changeClock,resetClock,toggleCaregiverOther,goToStore,openProduct,detailCarouselMove,detailCarouselGo,openReviewForm,rfSetStar,submitReviewForm,startNapTimer,stopNapTimer,switchLoginTab,loginMother,loginConsultant,logout,showTab,showFollowupTab,saveDay,saveFuDay,saveConsultantNotes,calcNapDuration,toggleOtherLocation,switchDay,openAddClientModal,closeAddClientModal,addClient,regenerateClientCode,selectDays,viewClientAsync,viewClientFollowup,confirmDeleteAsync,exportAllToCSV,exportClientCSV,nextSection,prevSection,submitSurvey,selectRadio,goHome,goToDiary,goToFollowup,goToProfile,viewSurveyAsync,addFollowupWeek,updateAgeDisplay,formatTime12,fuSelectDay,selectNapMood,fuSelectWeekNotes,saveWeekNotesForm,goToLogin,openWhatsApp,goToStore,showScreen,showHome,openTikTok,openPolicy,closePolicy});
+let openingJourney=false;
+async function openJourney(key){
+  if(openingJourney)return;
+  openingJourney=true;
+  const panel=document.createElement('dialog');
+  panel.style.cssText='border:0;border-radius:20px;margin:auto;padding:20px;color:#40563f;font-family:inherit;font-size:14px;line-height:1.7;text-align:center;width:min(340px,88vw)';
+  document.body.append(panel);
+  panel.oncancel=e=>e.preventDefault();
+  panel.showModal();
+  let step;
+  function progress(label){step=label;panel.textContent='لحظة يا ماما 💛 جاري '+label+'…';}
+  progress('فحص الرابط');
+  try{
+    await redeemJourney(key,progress);
+    panel.remove();
+  }catch(e){
+    const reason=/^[a-z/-]{1,50}$/.test(e.code||'') ? e.code : 'unavailable';
+    panel.textContent=step==='فحص الرابط'?'رابط الدعوة غير مكتمل. افتحي الرابط كاملًا من رسالة الترحيب.':'تعذّر إكمال خطوة «'+step+'» ('+reason+'). تأكدي من الاتصال واطلبي رابطًا جديدًا من المستشارة إذا استمرت المشكلة.';
+    const close=document.createElement('button');
+    close.className='btn-primary';close.style.cssText='margin-top:14px;font-size:14px;padding:9px';close.textContent='إغلاق';
+    close.onclick=()=>panel.remove();panel.append(close);
+  }finally{openingJourney=false;}
+}
+window.addEventListener('hashchange',()=>{
+  if(!location.hash.startsWith('#journey='))return;
+  const key=location.hash.slice(9);
+  history.replaceState(null,'',location.pathname);
+  openJourney(key);
+});
+if(typeof journeyFragment==='string')openJourney(journeyFragment);
 </script>
 </body>
 </html>

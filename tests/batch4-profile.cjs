@@ -376,9 +376,7 @@ html = html.replace(/^import .*;\r?$/gm, '').replace('<script type="module">', '
    await page.evaluate(async()=>{await viewClientFollowup('SLEEP','تجربة');await showFollowupTab('fusummary');});
    assert.match(await page.locator('#fuSummaryDays').innerText(),/الأسبوع 2/);
    await page.evaluate(()=>{__fixture.planReads=[];__batch4.asMother('SLEEP');__batch4.home();});
-   assert.match(await page.locator('#homeDates').innerText(),/الأحد.*الخميس/);
-   assert.match(await page.locator('#homeDates').innerText(),/السبت.*3:15 مساءً/);
-   assert.match(await page.locator('#homeDates').innerText(),/الجمعة/);
+   assert.equal(await page.locator('#homeDates').count(),0);
    await page.locator('#myPlan').click();
    await page.waitForSelector('#planScreen .plan-paper');
    assert.equal(await page.locator('#planScreen textarea').count(),0);
@@ -413,7 +411,7 @@ html = html.replace(/^import .*;\r?$/gm, '').replace('<script type="module">', '
    await page.evaluate(()=>showScreen('landingScreen'));
    for(const id of ['privacyScreen','termsScreen','refundScreen']){await page.locator(`[onclick="openPolicy('${id}')"]`).click();await page.locator('#'+id+' button').click();}
    await page.locator('[onclick="goToStore()"]:visible').click();for(const product of ['weaning','sijil']){await page.locator(`[onclick="openProduct('${product}')"]:visible`).click();await page.locator('#productDetailScreen [onclick="showScreen(\'storeScreen\')"]').click();}
-   const loaded=await page.evaluate(async()=>Promise.all([...new Set(Array.from(document.images,el=>el.src))].map(src=>new Promise(resolve=>{const img=new Image();img.onload=()=>resolve(true);img.onerror=()=>resolve(false);img.src=src;}))));assert.equal(loaded.length,8);assert.ok(loaded.every(Boolean));
+   const loaded=await page.evaluate(async()=>Promise.all([...new Set(Array.from(document.images,el=>el.src).filter(Boolean))].map(src=>new Promise(resolve=>{const img=new Image();img.onload=()=>resolve(true);img.onerror=()=>resolve(false);img.src=src;}))));assert.equal(loaded.length,8);assert.ok(loaded.every(Boolean));
    assert.deepEqual(errors,[]);console.log(`PASS ${width}px: icons, optional answers, multiselect/other, legacy preservation, merge save/reload, consultant display, read/write failures, both onset forms, policy/store navigation`);
    await page.close();
   }
