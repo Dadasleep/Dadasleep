@@ -1,0 +1,35 @@
+    // تقييمات المتجر السابقة
+    match /reviews/{reviewId} {
+      allow read, update, delete: if isConsultant();
+    }
+
+    match /productFeedback/{id} {
+      function validReview(d) {
+        return d.keys().hasOnly(['name','text','product','rating','consent','status','sent'])
+          && d.name is string && d.name.size() > 0 && d.name.size() <= 50
+          && d.text is string && d.text.size() > 0 && d.text.size() <= 600
+          && d.product in ['weaning','sijil']
+          && d.rating is int && d.rating >= 1 && d.rating <= 5
+          && d.consent is bool && d.status == 'pending' && d.sent == request.time;
+      }
+      allow create: if isClientAccount() && validReview(request.resource.data);
+      allow read: if isConsultant();
+      allow update: if isConsultant()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+        && (request.resource.data.status == 'hidden'
+          && !existsAfter(/databases/$(database)/documents/productStories/$(id))
+          || request.resource.data.status == 'published' && resource.data.consent == true);
+    }
+
+    match /productStories/{id} {
+      function approved(d) {
+        let source = getAfter(/databases/$(database)/documents/productFeedback/$(id)).data;
+        return source.status == 'published' && source.consent == true
+          && d.keys().hasOnly(['name','text','product','rating'])
+          && d.name == source.name && d.text == source.text
+          && d.rating == source.rating && d.product == source.product;
+      }
+      allow read: if true;
+      allow create, update: if isConsultant() && approved(request.resource.data);
+      allow delete: if isConsultant();
+    }

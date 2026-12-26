@@ -789,11 +789,10 @@ textarea{resize:vertical;min-height:76px;}
     <div class="review-form-card">
       <div class="review-field">
         <label>الاسم <span style="color:var(--sage)">*</span></label>
-        <input type="text" id="rfName" placeholder="اسمك أو لقبك" class="review-input">
+        <input type="text" id="rfName" maxlength="50" placeholder="اسمك أو لقبك" class="review-input">
       </div>
       <div class="review-field">
-        <label>رقم الجوال <span style="color:var(--soft-brown);font-size:11px">(اختياري — لن يُعرض للعموم)</span></label>
-        <input type="tel" id="rfPhone" placeholder="05xxxxxxxx" class="review-input">
+        <label><input type="checkbox" id="rfConsent"> أوافق على نشر اسمي أو لقبي وتقييمي وتعليقي في المتجر (اختياري)</label>
       </div>
       <div class="review-field">
         <label>التقييم <span style="color:var(--sage)">*</span></label>
@@ -807,7 +806,7 @@ textarea{resize:vertical;min-height:76px;}
       </div>
       <div class="review-field">
         <label>تعليقك <span style="color:var(--sage)">*</span></label>
-        <textarea id="rfComment" rows="4" placeholder="شاركينا تجربتك…" class="review-input review-textarea"></textarea>
+        <textarea id="rfComment" maxlength="600" rows="4" placeholder="شاركينا تجربتك…" class="review-input review-textarea"></textarea>
       </div>
       <button class="store-buy-btn" style="width:100%;margin-top:4px" onclick="submitReviewForm()">إرسال التقييم</button>
       <div id="rfAlert" class="review-alert" style="display:none"></div>
@@ -3476,17 +3475,13 @@ async function loadReviews(productId) {
   const staticList = STATIC_REVIEWS[productId] || [];
 
   try {
-    const q = query(
-      collection(db, 'reviews'),
-      where('product', '==', productId),
-      where('approved', '==', true)
-    );
-    const snap = await getDocs(q);
+    const snap = await getDocs(query(collection(db,'productStories'),where('product','==',productId)));
+    if(currentProductId!==productId)return;
     const firebaseReviews = snap.docs.map(d => d.data());
     const allReviews = [...staticList, ...firebaseReviews];
     renderReviews(container, allReviews);
   } catch(e) {
-    renderReviews(container, staticList);
+    if(currentProductId===productId)renderReviews(container, staticList);
   }
 }
 
@@ -3498,10 +3493,10 @@ function renderReviews(container, reviews) {
   container.innerHTML = reviews.map(r => `
     <div class="store-review-card">
       <div class="store-review-header">
-        <span class="store-review-name">${r.name}</span>
+        <span class="store-review-name">${safeText(r.name)}</span>
         <span class="store-review-stars">${'★'.repeat(r.rating)}</span>
       </div>
-      <p class="store-review-text">${r.text}</p>
+      <p class="store-review-text">${safeText(r.text)}</p>
     </div>
   `).join('');
 }
@@ -3510,7 +3505,7 @@ function renderReviews(container, reviews) {
 function openReviewForm() {
   rfStarVal = 0;
   document.getElementById('rfName').value = '';
-  document.getElementById('rfPhone').value = '';
+  $('rfConsent').checked=false;
   document.getElementById('rfComment').value = '';
   document.getElementById('rfAlert').style.display = 'none';
   document.querySelectorAll('#rfStars .review-star').forEach(s => s.classList.remove('active'));
@@ -3529,7 +3524,7 @@ function rfSetStar(val) {
 
 async function submitReviewForm() {
   const name = document.getElementById('rfName').value.trim();
-  const phone = document.getElementById('rfPhone').value.trim();
+  const consent=$('rfConsent').checked;
   const comment = document.getElementById('rfComment').value.trim();
   const alertEl = document.getElementById('rfAlert');
 
@@ -3540,34 +3535,73 @@ async function submitReviewForm() {
     return;
   }
 
+  const send=$('reviewFormScreen').querySelector('.store-buy-btn');
+  if(send.disabled)return;
+  send.disabled=true;
   try {
-    await addDoc(collection(db, 'reviews'), {
-      name,
-      phone: phone || null,
-      product: currentProductId,
-      rating: rfStarVal,
-      text: comment,
-      approved: false,
-      createdAt: new Date().toISOString()
+    await addDoc(collection(db,'productFeedback'),{
+      name,consent,product:currentProductId,rating:rfStarVal,text:comment,status:'pending',sent:serverTimestamp()
     });
     alertEl.className = 'review-alert success';
-    alertEl.textContent = 'وصل تقييمك، شكراً! سيظهر بعد المراجعة 💚';
+    alertEl.textContent = consent?'وصل تقييمك، شكرًا! سنراجعه قبل النشر 💚':'وصل تقييمك الخاص، شكرًا لك 💚';
     alertEl.style.display = 'block';
     document.getElementById('rfName').value = '';
-    document.getElementById('rfPhone').value = '';
+    $('rfConsent').checked=false;
     document.getElementById('rfComment').value = '';
     rfStarVal = 0;
     document.querySelectorAll('#rfStars .review-star').forEach(s => s.classList.remove('active'));
   } catch(e) {
     alertEl.className = 'review-alert error';
-    alertEl.textContent = 'حدث خطأ، يرجى المحاولة مرة أخرى.';
-    alertEl.style.display = 'block';
-  }
+    alertEl.textContent = e.code==='permission-denied'?'إرسال التقييم متاح حاليًا لعميلات رحلة النوم المسجّلات فقط.':'تعذر الإرسال، حاولي مرة أخرى.';
+    alertEl.style.display='block';
+  } finally {send.disabled=false;}
+
 }
 
 Object.assign(window,{chooseWakes,markWakes,changeClock,resetClock,toggleCaregiverOther,goToStore,openProduct,detailCarouselMove,detailCarouselGo,openReviewForm,rfSetStar,submitReviewForm,startNapTimer,stopNapTimer,switchLoginTab,loginMother,loginConsultant,logout,showTab,showFollowupTab,saveDay,saveFuDay,saveConsultantNotes,calcNapDuration,toggleOtherLocation,switchDay,openAddClientModal,closeAddClientModal,addClient,regenerateClientCode,selectDays,viewClientAsync,viewClientFollowup,confirmDeleteAsync,exportAllToCSV,exportClientCSV,nextSection,prevSection,submitSurvey,selectRadio,goHome,goToDiary,goToFollowup,goToProfile,viewSurveyAsync,addFollowupWeek,updateAgeDisplay,formatTime12,fuSelectDay,selectNapMood,fuSelectWeekNotes,saveWeekNotesForm,goToLogin,openWhatsApp,goToStore,showScreen,showHome,openTikTok,openPolicy,closePolicy});
 const ratingPanel=$('journeyPanel');
 const canReview=()=>user?.isConsultant && auth.currentUser?.uid===consultantUid;
+async function productInbox(){
+  if(!canReview())return;
+  const root=ratingDialog('تقييمات المنتجات'),session=user;
+  root.textContent='جاري التحميل…';
+  try{
+    const snap=await getDocs(collection(db,'productFeedback'));
+    if(!root.isConnected||session!==user||!canReview())return;
+    root.textContent=snap.docs.length?'':'ما وصلتك تقييمات منتجات حتى الآن.';
+    for(const entry of [...snap.docs].sort((a,b)=>b.data().sent.seconds-a.data().sent.seconds)){
+      const {name,text,product,rating,consent,status}=entry.data();
+      const card=document.createElement('article');
+      card.className='store-review-card';
+      card.innerHTML='<strong></strong><p></p><small></small><div></div>';
+      card.firstChild.textContent=STORE_PRODUCTS[product].name+' · '+name+' · '+'★'.repeat(rating);
+      card.children[1].textContent=text;
+      const label=card.children[2],actions=card.lastChild;
+      label.textContent=!consent?'خاص بك فقط':status==='published'?'منشور':status==='hidden'?'غير منشور':'بانتظار المراجعة';
+      function action(title,publish){
+        const button=document.createElement('button');
+        button.textContent=title;button.className='compare-btn';actions.append(button);
+        button.onclick=async()=>{
+          if(!canReview()||session!==user||!root.isConnected)return;
+          actions.querySelectorAll('button').forEach(b=>b.disabled=true);
+          try{
+            const batch=writeBatch(db),pub=doc(db,'productStories',entry.id);
+            batch.update(doc(db,'productFeedback',entry.id),{status:publish?'published':'hidden'});
+            if(publish)batch.set(pub,{name,text,product,rating});else batch.delete(pub);
+            await batch.commit();
+            if(root.isConnected&&session===user)await productInbox();
+          }catch{
+            label.textContent='تعذر الحفظ، حاولي مرة أخرى.';
+            actions.querySelectorAll('button').forEach(b=>b.disabled=false);
+          }
+        };
+      }
+      if(consent&&status!=='published')action('نشر',true);
+      if(consent&&status!=='hidden')action(status==='published'?'إخفاء':'رفض',false);
+      root.append(card);
+    }
+  }catch{root.textContent='تعذر تحميل التقييمات. تحققي من صلاحيات المتجر.';}
+}
 function ratingDialog(title){
   ratingPanel.innerHTML='<button type="button" class="compare-btn ratingClose">إغلاق</button><h2></h2><div></div>';
   ratingPanel.querySelector('h2').textContent=title;
@@ -3679,6 +3713,9 @@ async function reviewDashboard(clients,buttons){
   if(!canReview())return;
   const session=user,bar=$('ratingAdmin');
   bar.replaceChildren();
+  const products=document.createElement('button');
+  products.className='compare-btn';products.textContent='تقييمات المنتجات';
+  products.onclick=productInbox;bar.append(products);
   const inbox=document.createElement('button');
   inbox.className='compare-btn';inbox.textContent='تقييمات الاستشارات';bar.append(inbox);
   inbox.onclick=()=>reviewDashboard(clients,buttons);
