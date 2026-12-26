@@ -1,0 +1,49 @@
+// Add inside match /databases/{database}/documents
+match /journeyRequests/{code} {
+  function ownsJourney() {
+    let client = get(/databases/$(database)/documents/clients/$(code)).data;
+    return isOwner(code) && client.get('ownerUid', request.auth.uid) == request.auth.uid;
+  }
+  allow get: if isConsultant() || ownsJourney();
+  allow list, delete: if isConsultant();
+  allow create: if isConsultant() && request.resource.data.done == false
+    && request.resource.data.id.matches('^[A-Za-z0-9]{20}$')
+    && exists(/databases/$(database)/documents/clients/$(code));
+  allow update: if ownsJourney() && resource.data.done == false
+    && request.resource.data.done == true
+    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['done'])
+    && getAfter(/databases/$(database)/documents/journeyFeedback/$(resource.data.id)).data.code == code;
+}
+
+match /journeyFeedback/{id} {
+  function validFeedback(d) {
+    let path = /databases/$(database)/documents/journeyRequests/$(d.code);
+    return isOwner(d.code) && get(path).data.id == id && get(path).data.done == false
+      && getAfter(path).data.done == true
+      && d.keys().hasOnly(['code','stars','note','story','alias','consent','status','sent'])
+      && d.stars is int && d.stars >= 1 && d.stars <= 5
+      && d.note is string && d.note.size() <= 1500
+      && d.story is string && d.story.size() <= 1500
+      && d.alias is string && d.alias.size() <= 50 && d.sent == request.time
+      && ((d.consent == false && d.status == 'private' && d.alias == '')
+        || (d.consent == true && d.status == 'pending' && d.story.size() > 0 && d.alias.size() > 0));
+  }
+  allow create: if validFeedback(request.resource.data);
+  allow read, delete: if isConsultant();
+  allow update: if isConsultant() && resource.data.consent == true
+    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+    && request.resource.data.status in ['published','hidden'];
+}
+
+match /journeyStories/{id} {
+  function approvedStory() {
+    let feedback = getAfter(/databases/$(database)/documents/journeyFeedback/$(id)).data;
+    return feedback.consent == true && feedback.status == 'published'
+      && request.resource.data.keys().hasOnly(['story','alias'])
+      && request.resource.data.story == feedback.story
+      && request.resource.data.alias == feedback.alias;
+  }
+  allow read: if true;
+  allow create, update: if isConsultant() && approvedStory();
+  allow delete: if isConsultant();
+}

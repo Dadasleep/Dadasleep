@@ -399,13 +399,13 @@ html = html.replace(/^import .*;\r?$/gm, '').replace('<script type="module">', '
    const pdf=await page.pdf({format:'A4'});
    assert(pdf.length>5000);
    assert.doesNotMatch(await paper.innerText(),/تعديل خاص بالمستشارة/);
-   assert.deepEqual(await page.evaluate(()=>__fixture.planReads),['consultantNotes/SLEEP']);
+   assert.deepEqual(await page.evaluate(()=>__fixture.planReads),['journeyRequests/SLEEP','consultantNotes/SLEEP']);
    await page.evaluate(()=>{__batch4.asMother('SECOND');__batch4.home();});
    await page.locator('#myPlan').click();
    await paper.waitFor();
    assert.match(await paper.innerText(),/ستظهر خطتك هنا/);
    assert.doesNotMatch(await paper.innerText(),/سالم|نورة|تعديل خاص بالمستشارة/);
-   assert.deepEqual(await page.evaluate(()=>__fixture.planReads),['consultantNotes/SLEEP','consultantNotes/SECOND']);
+   assert.deepEqual(await page.evaluate(()=>__fixture.planReads),['journeyRequests/SLEEP','consultantNotes/SLEEP','journeyRequests/SECOND','consultantNotes/SECOND']);
    console.log('PASS role visibility, plan, final result and PDF',width);
    console.log('PASS sleep comparison, Arabic clocks, follow-up isolation and weekly boundaries',width);
    await page.evaluate(()=>showScreen('landingScreen'));

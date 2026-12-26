@@ -425,6 +425,23 @@ textarea{resize:vertical;min-height:76px;}
 .shelf-download{background:#527651;color:white;margin-top:10px}
 .shelf [role=status]{font-size:14px;color:#38583b}
 @media(max-width:360px){#storeScreen .store-header{gap:8px;padding-inline:10px}.shelf article{padding:12px;gap:10px}}
+#journeyPanel{margin:auto;width:min(94vw,530px);max-height:90dvh;border:0;border-radius:22px;background:#faf8f3;padding:18px;color:#524639;font:14px/1.7 Tajawal,sans-serif;overflow:auto}
+#journeyPanel::backdrop{background:#322c2566}
+#journeyPanel h2,#stories h2{font-size:17px;color:#46664b;margin-bottom:8px}
+#journeyPanel label{display:block;margin:10px 0 4px;font-weight:600}
+#journeyPanel :is(textarea,select,input:not([type=checkbox])){width:100%;border:1px solid #dacfc0;color:inherit;background:white;border-radius:12px;padding:9px;font:inherit}
+#journeyPanel input[type=checkbox]{accent-color:#46664b;width:18px;height:18px;vertical-align:middle}
+#journeyPanel .ratingStars button{font-size:30px;min-width:44px;border:0;cursor:pointer;background:none;color:#ae7515}
+#journeyPanel .btn-primary{margin-top:12px;font-size:14px;background:#507552}
+#journeyPanel .ratingClose{float:left}
+#journeyPanel article,#stories article{background:white;border-radius:16px;padding:14px;margin-top:12px;overflow-wrap:anywhere;white-space:pre-wrap}
+#journeyPanel .shared{border-inline-start:3px solid #91ac8c;padding:8px;margin:8px 0;background:#f4f8f3}
+#journeyPanel small{display:block;color:#655d50}
+#stories{width:100%;max-width:460px;margin-top:20px;font-size:14px;line-height:1.8;color:#554a3e}
+#stories>div{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory}
+#stories article{flex:0 0 94%;scroll-snap-align:start;text-align:right}
+#stories small{display:block;color:#507552;margin-top:6px}
+
 </style>
 </head>
 <body>
@@ -463,6 +480,7 @@ textarea{resize:vertical;min-height:76px;}
       </div>
     </div>
   </div>
+  <section id="stories" hidden><h2>من تجارب الأمهات 💛</h2><div></div></section>
   <div class="landing-footer">
     <div class="landing-footer-brand">DaDa Sleep</div>
     <div>السجل التجاري: 7054952150</div>
@@ -506,7 +524,7 @@ textarea{resize:vertical;min-height:76px;}
       <p>يقدّم وليّ الطفل أو من يفوّضه المعلومات اللازمة للاستشارة. تتطلب معالجة المعلومات الصحية الحساسة موافقة صريحة من وليّ الطفل، ويمكنه سحبها بالتواصل معنا. يرجى الاكتفاء بما يؤثر في نوم الطفل.</p>
       <h3>حساب المتجر والتقييمات</h3>
       <p>نستخدم بريدك لتسليم طلبك، وعند إنشاء حساب نستخدمه لربط مشترياتك بمكتبتك واستعادة الدخول.</p>
-      <p>التقييم اختياري. عند موافقتك على النشر، قد نعرض اسمك أو لقبك وعدد النجوم وتعليقك بعد المراجعة. تجنّبي ذكر بيانات الطفل أو معلومات التواصل في التعليق.</p>
+      <p>نجوم تقييم الاستشارة وملاحظاتك خاصة بالمستشارة. لا ننشر من تجربتك إلا الكلمة والاسم اللذين توافقين على نشرهما بعد مراجعة المستشارة. تقييم المنتجات اختياري. عند موافقتك على النشر، قد نعرض اسمك أو لقبك وعدد النجوم وتعليقك بعد المراجعة. تجنّبي ذكر بيانات الطفل أو معلومات التواصل في التعليق.</p>
       <h3>حفظ البيانات ومشاركتها</h3>
       <p>قد تُحفظ البيانات باستخدام خدمات تقنية موثوقة مثل Google Firebase اللازمة لتشغيل الموقع وحفظ بيانات العملاء. ولا نبيع البيانات الشخصية أو نشاركها لأغراض تجارية مع أطراف أخرى. وقد تتم مشاركة الحد الأدنى اللازم منها مع مزودي الخدمات التقنية أو خدمات الدفع عندما يكون ذلك ضروريًا لتقديم الخدمة.</p>
       <p>قد تتم معالجة أو استضافة بعض البيانات خارج المملكة العربية السعودية بحسب البنية التقنية لمزودي الخدمات، وذلك وفق المتطلبات النظامية ذات الصلة.</p>
@@ -1028,8 +1046,11 @@ textarea{resize:vertical;min-height:76px;}
     <button id="myPlan" class="home-card" style="border:0;width:100%;text-align:right;font:inherit">
       <span class="home-card-icon">🌱</span><span><span class="home-card-title">خطة طفلي</span><br><span class="home-card-sub">خطواتنا وتوصيات المستشارة</span></span>
     </button>
+    <div id="ratingSlot"></div>
   </div>
 </div>
+
+<dialog id="journeyPanel" dir="rtl" aria-label="تقييم رحلة النوم"></dialog>
 
 <div class="screen" id="planScreen"></div>
 <!-- APP (DIARY) -->
@@ -1062,6 +1083,7 @@ textarea{resize:vertical;min-height:76px;}
       <div class="backup-banner-text">احفظي نسخة احتياطية من كل البيانات</div>
       <button class="backup-btn" onclick="exportAllToCSV()">تحميل CSV</button>
     </div>
+    <div id="ratingAdmin" style="margin-bottom:12px"></div>
     <div id="clientsList"></div>
   </div>
 </div>
@@ -1426,6 +1448,7 @@ async function logout(){
   $('planScreen').replaceChildren();
   $('tab-case').replaceChildren();$('datePanel').close();$('datePanel').replaceChildren();
   $('tab-comparison').replaceChildren();
+  ratingPanel.close();ratingPanel.replaceChildren();$('ratingAdmin').replaceChildren();$('ratingSlot').replaceChildren();
   $('clientsList').replaceChildren();
   $('consultantNavTab').style.display='none';
   $('addClientTab').style.display='none';
@@ -1719,7 +1742,7 @@ async function submitSurvey(){
 }
 
 // HOME
-function showHome(){showScreen('homeScreen');$('homeWelcome').textContent=`أهلاً ${user.name}! 💛`;}
+function showHome(){loadRatingCard();showScreen('homeScreen');$('homeWelcome').textContent=`أهلاً ${user.name}! 💛`;}
 function goToProfile(){return startSurvey();}
 function goHome(){user?.isConsultant?enterConsultantApp():showHome();}
 
@@ -3024,6 +3047,7 @@ async function renderClients(){
         ${c.diaryStart?`<small>بداية المفكرة · ${calendarDate(c.diaryStart)}</small>`:''}
       </div>
       <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;justify-content:flex-end">
+        <button class="compare-btn request-rating">طلب تقييم التجربة</button>
         <button class="compare-btn case-link">ملخص الحالة</button>
         <button type="button" class="compare-btn journey-link">نسخ رسالة الترحيب</button>
         <button class="compare-btn dates-link">المواعيد</button>
@@ -3051,6 +3075,9 @@ async function renderClients(){
     };
   });
   el.querySelectorAll('.dates-link').forEach((btn,i)=>btn.onclick=()=>editDates(clients[i]));
+  const ratingButtons=el.querySelectorAll('.request-rating');
+  ratingButtons.forEach((btn,i)=>btn.onclick=()=>requestJourneyRating(clients[i],btn));
+  reviewDashboard(clients,ratingButtons);
   el.querySelectorAll('.case-link').forEach((btn,i)=>btn.onclick=()=>openCase(clients[i]));
   el.querySelectorAll('.plan-link').forEach((btn,i)=>btn.onclick=()=>openPlan(clients[i]));
   el.querySelectorAll('.compare-link').forEach((btn,i)=>btn.onclick=()=>compareSleep(clients[i]));
@@ -3539,6 +3566,183 @@ async function submitReviewForm() {
 }
 
 Object.assign(window,{chooseWakes,markWakes,changeClock,resetClock,toggleCaregiverOther,goToStore,openProduct,detailCarouselMove,detailCarouselGo,openReviewForm,rfSetStar,submitReviewForm,startNapTimer,stopNapTimer,switchLoginTab,loginMother,loginConsultant,logout,showTab,showFollowupTab,saveDay,saveFuDay,saveConsultantNotes,calcNapDuration,toggleOtherLocation,switchDay,openAddClientModal,closeAddClientModal,addClient,regenerateClientCode,selectDays,viewClientAsync,viewClientFollowup,confirmDeleteAsync,exportAllToCSV,exportClientCSV,nextSection,prevSection,submitSurvey,selectRadio,goHome,goToDiary,goToFollowup,goToProfile,viewSurveyAsync,addFollowupWeek,updateAgeDisplay,formatTime12,fuSelectDay,selectNapMood,fuSelectWeekNotes,saveWeekNotesForm,goToLogin,openWhatsApp,goToStore,showScreen,showHome,openTikTok,openPolicy,closePolicy});
+const ratingPanel=$('journeyPanel');
+const canReview=()=>user?.isConsultant && auth.currentUser?.uid===consultantUid;
+function ratingDialog(title){
+  ratingPanel.innerHTML='<button type="button" class="compare-btn ratingClose">إغلاق</button><h2></h2><div></div>';
+  ratingPanel.querySelector('h2').textContent=title;
+  ratingPanel.firstChild.onclick=()=>ratingPanel.close();
+  if(!ratingPanel.open)ratingPanel.showModal();
+  ratingPanel.scrollTop=0;
+  return ratingPanel.lastElementChild;
+}
+ratingPanel.onclose=()=>{if(!ratingPanel.open)ratingPanel.replaceChildren();};
+async function loadRatingCard(){
+  const session=user,slot=$('ratingSlot');
+  slot.replaceChildren();
+  if(!session||session.isConsultant)return;
+  const ref=doc(db,'journeyRequests',session.code);
+  try{
+    const req=(await getDoc(ref)).data();
+    if(session!==user || !req || req.done)return;
+    const btn=document.createElement('button');
+    btn.className='home-card';btn.style.cssText='border:0;width:100%;text-align:right;font:inherit';
+    btn.innerHTML='<span class="home-card-icon">💛</span><span class="home-card-title">كيف كانت رحلتك مع دادا؟</span>';
+    btn.onclick=()=>{if(session===user)ratingForm(session,ref,req.id);};
+    slot.replaceChildren(btn);
+  }catch{} // No invitation UI until rules are enabled
+}
+function ratingForm(session,ref,id){
+  const root=ratingDialog('كيف كانت رحلتك مع دادا؟ 💛');
+  root.innerHTML=`<p>سعيدة أني كنت جزءًا من رحلتك مع صغيرك، ويهمني أعرف كيف كانت تجربتك.</p>
+  <form><label>كيف تقيّمين تجربتك مع دادا بشكل عام؟</label>
+  <div class="ratingStars" role="group" aria-label="التقييم من خمس نجوم"></div>
+  <label>هل فيه شيء تمنيتِ يكون مختلفًا أو أقدر أحسّنه؟ (اختياري)
+  <textarea name="note" rows="2" maxlength="1500"></textarea></label>
+  <small>🔒 النجوم وملاحظاتك خاصة بيني وبينك، ولن تُنشر.</small>
+  <label>كلمة منك لماما أخرى 🌷 (اختياري)
+  <textarea name="story" rows="3" maxlength="1500" placeholder="لو فيه ماما مترددة تبدأ رحلتها مع دادا، إيش تحبين تقولين لها؟"></textarea></label>
+  <div hidden class="sharing"><label>كيف تحبين يظهر اسمك؟
+  <select name="mode"><option value="private">أفضل الاحتفاظ بتجربتي خاصة</option><option value="anon">إحدى أمهات دادا</option><option value="named">ماما (اسم تختارينه)</option></select></label>
+  <input name="nickname" hidden maxlength="35" aria-label="الاسم المختار" placeholder="اكتبي الاسم فقط">
+  <div hidden class="permission"><small>تجنّبي ذكر معلومات طفلك أو بيانات التواصل.</small>
+  <label><input type="checkbox" name="consent"> أوافق على نشر كلمتي بالاسم المختار في موقع دادا.</label></div></div>
+  <p role="alert"></p><button class="btn-primary">إرسال تقييمي</button></form>`;
+  const form=root.querySelector('form'), f=form.elements, error=form.querySelector('[role=alert]');
+  let stars=0;
+  const row=form.querySelector('.ratingStars');
+  for(let n=1;n<=5;n++){
+    const star=document.createElement('button');
+    star.type='button';star.textContent='☆';star.setAttribute('aria-label',n+' من 5');
+    star.onclick=()=>{stars=n;error.textContent='';Array.from(row.children).forEach((b,i)=>{
+      b.textContent=i<n?'★':'☆';b.setAttribute('aria-pressed',String(i+1===n));
+    });};
+    row.append(star);
+  }
+  function refresh(){
+    const empty=!f.story.value.trim();
+    form.querySelector('.sharing').hidden=empty;
+    if(empty)f.mode.value='private';
+    f.nickname.hidden=f.mode.value!=='named';
+    form.querySelector('.permission').hidden=f.mode.value==='private';
+    f.consent.checked=false;
+  }
+  f.story.oninput=f.mode.onchange=f.nickname.oninput=refresh;
+  form.onsubmit=async event=>{
+    event.preventDefault();
+    if(user!==session)return;
+    if(!stars){error.textContent='اختاري عدد النجوم أولًا.';return;}
+    const story=f.story.value.trim(),named=f.mode.value==='named';
+    const consent=!!story && f.mode.value!=='private' && f.consent.checked;
+    if(consent && named && !f.nickname.value.trim()){error.textContent='اكتبي الاسم الذي تودين ظهوره.';return;}
+    const alias=consent?(named?'ماما '+f.nickname.value.trim():'إحدى أمهات دادا'):'';
+    const submit=form.querySelector('.btn-primary');
+    if(submit.disabled)return;
+    submit.disabled=true;
+    try{
+      const batch=writeBatch(db);
+      batch.update(ref,{done:true});
+      batch.set(doc(db,'journeyFeedback',id),{code:session.code,stars,note:f.note.value.trim(),story,alias,consent,status:consent?'pending':'private',sent:serverTimestamp()});
+      await batch.commit();
+      if(user!==session)return;
+      $('ratingSlot').replaceChildren();
+      if(root.isConnected)root.textContent='شكرًا لمشاركتك يا ماما 💛 '+(consent?'كلمتك بانتظار المراجعة.':'تقييمك خاص ولن يُنشر.');
+    }catch{submit.disabled=false;error.textContent='تعذّر الإرسال. تأكدي من الاتصال وحاولي مجددًا.';}
+  };
+}
+async function requestJourneyRating(client,btn){
+  if(!canReview()||!confirm('إظهار طلب التقييم في صفحة '+client.name+' عند فتحها؟'))return;
+  btn.disabled=true;
+  try{
+    const ref=doc(db,'journeyRequests',client.code);
+    await runTransaction(db,async tx=>{
+      if(!(await tx.get(ref)).exists())tx.set(ref,{id:doc(collection(db,'journeyFeedback')).id,done:false});
+    });
+    btn.textContent='تم طلب التقييم';
+  }catch{btn.disabled=false;alert('تعذّر طلب التقييم. تحققي من الاتصال وصلاحيات Firebase.');}
+}
+async function loadStories(){
+  const area=$('stories');
+  try{
+    const list=await getDocs(collection(db,'journeyStories'));
+    const strip=area.querySelector('div');
+    strip.replaceChildren();
+    for(const item of list.docs){
+      const {story,alias}=item.data(),card=document.createElement('article'),signature=document.createElement('small');
+      signature.textContent='— '+alias;card.append(story,signature);strip.append(card);
+    }
+    area.hidden=!strip.childElementCount;
+  }catch{area.hidden=true;}
+}
+loadStories();
+async function reviewDashboard(clients,buttons){
+  if(!canReview())return;
+  const session=user,bar=$('ratingAdmin');
+  bar.replaceChildren();
+  const inbox=document.createElement('button');
+  inbox.className='compare-btn';inbox.textContent='تقييمات الاستشارات';bar.append(inbox);
+  inbox.onclick=()=>reviewDashboard(clients,buttons);
+  try{
+    const [requests,feedback]=await Promise.all(['journeyRequests','journeyFeedback'].map(key=>getDocs(collection(db,key))));
+    if(user!==session||!inbox.isConnected)return;
+    const entries=feedback.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>b.sent?.seconds-a.sent?.seconds);
+    const states=new Map(requests.docs.map(d=>[d.id,d.data()]));
+    buttons.forEach((btn,i)=>{
+      const r=states.get(clients[i].code);
+      btn.disabled=!!r;btn.textContent=r?(r.done?'وصل التقييم':'بانتظار التقييم'):'طلب تقييم التجربة';
+    });
+    inbox.textContent='تقييمات الاستشارات · '+entries.filter(e=>e.status==='pending').length+' بانتظار المراجعة';
+    inbox.onclick=()=>{
+      if(!canReview()||session!==user)return;
+      const root=ratingDialog('تقييمات الاستشارات');
+      if(!entries.length){root.textContent='لم تصل تقييمات بعد.';return;}
+      root.innerHTML='<p></p><select aria-label="تصفية التقييمات"><option value="">الكل</option><option value="pending">بانتظار المراجعة</option><option value="published">المنشورة</option><option value="hidden">غير المنشورة</option><option value="private">الخاصة</option></select><div></div>';
+      root.firstChild.textContent='متوسط الرضا '+(entries.reduce((sum,e)=>sum+e.stars,0)/entries.length).toFixed(1)+' من ٥ · عدد التقييمات '+entries.length;
+      const filter=root.querySelector('select'),list=root.lastChild;
+      function draw(){
+        list.replaceChildren();
+        for(const e of entries.filter(x=>!filter.value||x.status===filter.value)){
+          const card=document.createElement('article'),name=clients.find(c=>c.code===e.code)?.name||'عميلة';
+          card.innerHTML='<strong></strong><small>خاص بالمستشارة</small><p></p>';
+          card.firstChild.textContent=name+' · '+'★'.repeat(e.stars);
+          card.lastChild.textContent=e.note||'بدون ملاحظات';
+          if(e.story){
+            const quote=document.createElement('div');
+            quote.className='shared';
+            quote.textContent=e.story+'\n— '+(e.consent?e.alias:'كلمة خاصة لا تُنشر');
+            card.append(quote);
+          }
+          if(e.consent){
+            const state=document.createElement('small');
+            state.textContent={pending:'بانتظار المراجعة',published:'منشورة',hidden:'غير منشورة'}[e.status];card.append(state);
+            for(const publish of [true,false]){
+              if(e.status===(publish?'published':'hidden'))continue;
+              const b=document.createElement('button');b.className='compare-btn';
+              b.textContent=publish?'نشر الكلمة فقط':e.status==='published'?'إلغاء النشر':'عدم النشر';
+              b.onclick=async()=>{
+                if(!canReview()||session!==user)return;
+                if(publish&&!confirm('تأكدي أن الكلمة والاسم لا يكشفان بيانات خاصة. نشرهما على الصفحة الرئيسية؟'))return;
+                card.querySelectorAll('button').forEach(x=>x.disabled=true);
+                try{
+                  const status=publish?'published':'hidden',batch=writeBatch(db),pub=doc(db,'journeyStories',e.id);
+                  batch.update(doc(db,'journeyFeedback',e.id),{status});
+                  if(publish)batch.set(pub,{story:e.story,alias:e.alias});else batch.delete(pub);
+                  await batch.commit();
+                  e.status=status;draw();loadStories();reviewDashboard(clients,buttons);
+                }catch{alert('تعذّر حفظ القرار. حاولي مجددًا.');draw();}
+              };
+              card.append(b);
+            }
+          }
+          list.append(card);
+        }
+        if(!list.childElementCount)list.textContent='لا توجد تقييمات هنا.';
+      }
+      filter.onchange=draw;draw();
+    };
+  }catch{inbox.textContent='تعذّر تحميل التقييمات · إعادة المحاولة';}
+}
+
 let openingJourney=false;
 async function openJourney(key){
   if(openingJourney)return;
