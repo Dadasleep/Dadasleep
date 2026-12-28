@@ -8,15 +8,16 @@ const root = path.resolve(__dirname, '..');
 const mocks = `
 const collection=()=>({}),getDocs=async()=>({docs:[{data:()=>({name:'تجربة',code:'SLEEP',days:5,followupWeeks:3,...__fixture.docs['clients/SLEEP']})}]});
 window.__fixture={docs:{},writes:[],failRead:false,failWrite:false,readDelay:0,readGates:{},writeGate:null,writeAttempts:0};
-const initializeApp=()=>({}),getFirestore=()=>({}),getAuth=()=>({}),browserLocalPersistence={};
+const initializeApp=()=>({}),getFirestore=()=>({}),getAuth=()=>({currentUser:{uid:'fixture'},authStateReady:async()=>{}}),browserLocalPersistence={};
 const setPersistence=async()=>{},onAuthStateChanged=()=>{};
 const doc=(_db,collection,id)=>({collection,id});
 const getDoc=async ref=>{__fixture.planReads?.push(ref.collection+"/"+ref.id);const key=ref.collection+'/'+ref.id,data=structuredClone(__fixture.docs[key]);if(__fixture.readGates[key])await __fixture.readGates[key].promise;if(__fixture.readDelay)await new Promise(r=>setTimeout(r,__fixture.readDelay));if(__fixture.failRead)throw Error('isolated read failure');return {exists:()=>data!==undefined,data:()=>structuredClone(data)};};
 const setDoc=async(ref,data,options)=>{__fixture.writeAttempts++;if(__fixture.writeGate)await __fixture.writeGate.promise;if(__fixture.failWrite)throw Error('isolated write failure');const key=ref.collection+'/'+ref.id;__fixture.writes.push({key,data:structuredClone(data),options});__fixture.docs[key]=options?.merge?{...__fixture.docs[key],...structuredClone(data)}:structuredClone(data);};
 `;
 let html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+html=html.replace(/const firebaseConfig = await stagingConfig[\s\S]*?const fb = initializeApp/,'const firebaseConfig={}; const fb = initializeApp');
 html = html.replace(/^import .*;\r?$/gm, '').replace('<script type="module">', '<script type="module">'+mocks)
-  .replace('</script>', `window.__sleep={wakeWindows,sleepDay,averages,periods,compareSleep,consultant:()=>{user={isConsultant:true};}};window.__batch4={asMother:(code='BATCH4')=>{user={...__fixture.docs['clients/'+code],code,name:'أم اختبار',isConsultant:false};viewingClient=null;},open:goToProfile,save:submitSurvey,review:viewSurveyAsync,log:buildLogHTML,home:showHome};</script>`);
+  .replace('</script>', `window.__sleep={wakeWindows,sleepDay,averages,periods,compareSleep,consultant:()=>{auth.currentUser={uid:consultantUid};user={isConsultant:true};}};window.__batch4={asMother:(code='BATCH4')=>{auth.currentUser={uid:code};user={...__fixture.docs['clients/'+code],code,name:'أم اختبار',isConsultant:false};viewingClient=null;},open:goToProfile,save:submitSurvey,review:viewSurveyAsync,log:buildLogHTML,home:showHome};</script>`);
 (async () => {
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});
  try {
@@ -31,6 +32,48 @@ html = html.replace(/^import .*;\r?$/gm, '').replace('<script type="module">', '
     return route.abort();
    });
    await page.goto('http://127.0.0.1:9999/Dadasleep/');await page.waitForFunction(()=>!!window.__batch4);
+   // Dirty records remain separate even if the form is replaced before the debounce.
+   await page.evaluate(()=>{__batch4.asMother('AUTO');goToDiary()});
+   const ready=day=>page.waitForFunction(day=>{
+     const el=document.querySelector('#tab-log .sleep-entry');
+     return el?.ready&&el.record==='AUTO/'+day+'/false';
+   },day);
+   await ready(1);
+   const note=page.locator('#tab-log #extraNotes');
+   const selectDay=async n=>{await page.locator('#daySelector button').nth(n-1).click();await ready(n)};
+   await page.context().setOffline(true);
+   await note.fill('يوم أول');
+   await selectDay(2);
+   await note.fill('يوم ثان');
+   await selectDay(1);
+   assert.equal(await note.inputValue(),'يوم أول');
+   assert(await page.isVisible('#sleepWarning'));
+   assert(await page.evaluate(()=>!dispatchEvent(new Event('beforeunload',{cancelable:true}))));
+   assert(!await page.evaluate(()=>__fixture.docs['sleepData/AUTO_day1']));
+   await page.context().setOffline(false);
+   await page.waitForFunction(()=>__fixture.docs['sleepData/AUTO_day2']?.extraNotes==='يوم ثان'&&__fixture.docs['sleepData/AUTO_day1']?.extraNotes==='يوم أول');
+   await page.evaluate(()=>{__fixture.failWrite=true});
+   await note.fill('محاولة أخرى');
+   await page.waitForFunction(()=>document.querySelector('#tab-log .save-status').textContent.includes('تعذّر'));
+   await page.evaluate(()=>{__fixture.failWrite=false});
+   await page.click('#tab-log .btn-primary');
+   await page.waitForFunction(()=>__fixture.docs['sleepData/AUTO_day1'].extraNotes==='محاولة أخرى');
+   await page.evaluate(()=>{__fixture.writeGate=Promise.withResolvers()});
+   await note.fill('قبل');
+   await page.click('#tab-log .btn-primary');
+   await note.fill('بعد');
+   await page.evaluate(()=>{__fixture.writeGate.resolve();__fixture.writeGate=null});
+   await page.waitForFunction(()=>__fixture.docs['sleepData/AUTO_day1'].extraNotes==='بعد');
+   await page.locator('#tab-log #wakeTime ~ select').first().selectOption('07');
+   await selectDay(2);await selectDay(1);
+   assert.equal(await page.locator('#tab-log #wakeTime ~ select').first().inputValue(),'07');
+   await page.click('#tab-log #wakeTime ~ button');
+   await page.evaluate(()=>saveDay());
+   await page.evaluate(()=>goToFollowup());
+   await page.locator('#fuLogW1 #extraNotes').fill('متابعة فقط');
+   await page.waitForFunction(()=>__fixture.docs['followup/AUTO_fu1']?.extraNotes==='متابعة فقط');
+   assert.equal(await page.evaluate(()=>__fixture.docs['sleepData/AUTO_day1'].extraNotes),'بعد');
+   await page.reload();await page.waitForFunction(()=>!!window.__batch4);
    await page.evaluate(()=>{__batch4.asMother();__batch4.home();});
    assert.deepEqual(await page.locator('#homeScreen .home-card-icon').allTextContents(),['👶🏻','🌙','📋','🌱']);
    // Existing profile, including unrepresented historical fields, must survive editing.
@@ -274,6 +317,7 @@ html = html.replace(/^import .*;\r?$/gm, '').replace('<script type="module">', '
    assert.equal(windows[3],null);
    assert.deepEqual(windows[4].values,{whole:780});
    await page.evaluate(async()=>{__sleep.consultant();showScreen('appScreen');await showTab('clients');});
+   if(!await page.locator('.dates-link').isVisible())await page.locator('.file-toggle').click();
    await page.locator('.dates-link').click();
    await page.locator('#datePanel [name=diaryStart]').fill('2026-12-27');
    assert.equal(await page.locator('#datePanel [name=callDate]').inputValue(),'2027-01-02');
@@ -282,6 +326,7 @@ html = html.replace(/^import .*;\r?$/gm, '').replace('<script type="module">', '
    await page.locator('#datePanel .btn-primary').click();
    await page.waitForFunction(()=>__fixture.docs['clients/SLEEP']?.callTime==='15:15');
    await page.evaluate(()=>Object.assign(__fixture.docs['sleepData/SLEEP_day3'],{nap1Mood:'مبسوط',nap1Onset:'15'}));
+   if(!await page.locator('.case-link').isVisible())await page.locator('.file-toggle').click();
    await page.locator('.case-link').click();
    await page.waitForSelector('#caseQuestions');
    assert.match(await page.locator('#tab-case').innerText(),/مبسوط/);
@@ -291,6 +336,7 @@ html = html.replace(/^import .*;\r?$/gm, '').replace('<script type="module">', '
    await page.locator('#tab-case .btn-primary').click();
    await page.waitForFunction(()=>__fixture.docs['planDrafts/SLEEP']?.caseNotes.questions==='سؤال خاص');
    await page.locator('#tab-case .store-back-btn').click();
+   if(!await page.locator('.compare-link').isVisible())await page.locator('.file-toggle').click();
    await page.locator('.compare-link').click();
    await page.waitForSelector('.sleep-table');
    assert.match(await page.locator('#tab-comparison').textContent(),/عن الأسبوع السابق/);
@@ -312,6 +358,7 @@ html = html.replace(/^import .*;\r?$/gm, '').replace('<script type="module">', '
    await page.waitForFunction(()=>__fixture.docs['consultantNotes/SLEEP'].finalResult);
    await page.evaluate(()=>showTab('clients'));
    await page.evaluate(()=>{__fixture.docs['surveys/SLEEP']={momName:'نورة',babyName:'سالم'};});
+   if(!await page.locator('.plan-link').isVisible())await page.locator('.file-toggle').click();
    await page.locator('.plan-link').click();
    const editor=page.locator('.plan-editor'),paper=page.locator('#planScreen .plan-paper');
    const section=title=>editor.locator('details').filter({has:page.locator('summary',{hasText:title})});
@@ -357,6 +404,8 @@ html = html.replace(/^import .*;\r?$/gm, '').replace('<script type="module">', '
    await page.waitForFunction(()=>__fixture.docs['planDrafts/SLEEP']?.model?.blocks.some(b=>b.text==='مراجعة <طفلي>'));
    assert.equal(await page.evaluate(()=>__fixture.docs['consultantNotes/SLEEP'].plan),undefined);
    await page.locator('#planScreen .store-back-btn').click();
+   await page.locator('.doors button').first().click();
+   if(!await page.locator('.plan-link').isVisible())await page.locator('.file-toggle').click();
    await page.locator('.plan-link').click();
    await openSection('تحليل نوم سالم');
    assert.equal(await editor.locator('[name=analysis]').inputValue(),'مراجعة <طفلي>');
@@ -376,9 +425,7 @@ html = html.replace(/^import .*;\r?$/gm, '').replace('<script type="module">', '
    await page.evaluate(async()=>{await viewClientFollowup('SLEEP','تجربة');await showFollowupTab('fusummary');});
    assert.match(await page.locator('#fuSummaryDays').innerText(),/الأسبوع 2/);
    await page.evaluate(()=>{__fixture.planReads=[];__batch4.asMother('SLEEP');__batch4.home();});
-   assert.match(await page.locator('#homeDates').innerText(),/الأحد.*الخميس/);
-   assert.match(await page.locator('#homeDates').innerText(),/السبت.*3:15 مساءً/);
-   assert.match(await page.locator('#homeDates').innerText(),/الجمعة/);
+   assert.equal(await page.locator("#homeDates").count(),0);
    await page.locator('#myPlan').click();
    await page.waitForSelector('#planScreen .plan-paper');
    assert.equal(await page.locator('#planScreen textarea').count(),0);
@@ -413,7 +460,7 @@ html = html.replace(/^import .*;\r?$/gm, '').replace('<script type="module">', '
    await page.evaluate(()=>showScreen('landingScreen'));
    for(const id of ['privacyScreen','termsScreen','refundScreen']){await page.locator(`[onclick="openPolicy('${id}')"]`).click();await page.locator('#'+id+' button').click();}
    await page.locator('[onclick="goToStore()"]:visible').click();for(const product of ['weaning','sijil']){await page.locator(`[onclick="openProduct('${product}')"]:visible`).click();await page.locator('#productDetailScreen [onclick="showScreen(\'storeScreen\')"]').click();}
-   const loaded=await page.evaluate(async()=>Promise.all([...new Set(Array.from(document.images,el=>el.src))].map(src=>new Promise(resolve=>{const img=new Image();img.onload=()=>resolve(true);img.onerror=()=>resolve(false);img.src=src;}))));assert.equal(loaded.length,8);assert.ok(loaded.every(Boolean));
+   const loaded=await page.evaluate(async()=>Promise.all([...new Set(Array.from(document.querySelectorAll('img[src]'),el=>el.src))].map(src=>new Promise(resolve=>{const img=new Image();img.onload=()=>resolve(true);img.onerror=()=>resolve(false);img.src=src;}))));assert.equal(loaded.length,8);assert.ok(loaded.every(Boolean));
    assert.deepEqual(errors,[]);console.log(`PASS ${width}px: icons, optional answers, multiselect/other, legacy preservation, merge save/reload, consultant display, read/write failures, both onset forms, policy/store navigation`);
    await page.close();
   }
