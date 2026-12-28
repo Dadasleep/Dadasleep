@@ -496,12 +496,17 @@ textarea{resize:vertical;min-height:76px;}
   #clientsList .file-name strong{font-size:13px}
   #clientsList .file-name small{font-size:11px}
 }
+.save-status{position:sticky;top:0;z-index:3;text-align:center;font-size:13px;color:#355538;background:#edf5eb;border-radius:12px;padding:7px;margin:6px auto}
+.save-status:empty{display:none}
+#sleepWarning{position:fixed;bottom:6px;inset-inline:10px;margin:auto;max-width:540px;background:#fff0d6;color:#703b16;padding:10px;border-radius:12px;font-size:13px;z-index:1200;max-height:18vh;overflow:auto}
+body:has(#sleepWarning:not([hidden])) .sleep-entry{padding-bottom:20vh}
 </style>
 </head>
 <body>
 
 <!-- LOGIN -->
 <!-- LANDING SCREEN -->
+<div id="sleepWarning" role="alert" hidden></div>
 <div id="landingScreen" class="screen active">
   <img src="assets/images/dada-logo.webp" style="width:180px;margin-bottom:0px;mix-blend-mode:multiply;" alt="DaDa">
   <div class="dada-sub">استشارات نوم الأطفال</div>
@@ -1260,26 +1265,19 @@ const saveSurvey    = async(code,data)=> await setDoc(doc(db,'surveys',code),{..
 const loadSurvey    = async(code,strict=false)=>{ try{const s=await getDoc(doc(db,'surveys',code));return s.exists()?s.data():null;}catch(error){if(strict)throw error;return null;}};
 const saveFollowup = async(code,day,data)=>{
   const docId=`${code}_fu${day}`;
-  console.log(`💾 saveFollowup → collection: followup | doc: ${docId} | fuWeek: ${fuWeek} | fuDay: ${fuDay}`);
-  console.log(`💾 saveFollowup → البيانات:`, JSON.stringify(data));
   try{
     await setDoc(doc(db,'followup',docId),{...data,code,day,updatedAt:new Date().toISOString()});
-    console.log(`✅ saveFollowup → نجح: followup/${docId}`);
   }catch(err){
-    console.error(`❌ saveFollowup → فشل: followup/${docId}`, err);
     throw err;
   }
 };
 const loadFollowup = async(code,day)=>{
   const docId=`${code}_fu${day}`;
-  console.log(`📖 loadFollowup → collection: followup | doc: ${docId}`);
   try{
     const s=await getDoc(doc(db,'followup',docId));
     const result=s.exists()?s.data():null;
-    console.log(`📖 loadFollowup → ${docId}:`, result?'بيانات موجودة ✅':'فارغ ❌');
     return result;
   }catch(err){
-    console.error(`❌ loadFollowup → فشل: followup/${docId}`, err);
     return null;
   }
 };
@@ -1499,6 +1497,8 @@ async function loginConsultant(){
   }
 }
 async function logout(){
+  if(sleepDrafts.size&&!confirm('فيه تعديلات ما تأكد حفظها. تسجيل الخروج قد يفقدها. تبغين تخرجين؟'))return;
+  clearSleepDrafts();
   $('tab-desk').replaceChildren();
   $('planScreen').replaceChildren();
   $('tab-case').replaceChildren();$('datePanel').close();$('datePanel').replaceChildren();
@@ -1520,7 +1520,8 @@ async function logout(){
 // وأيضًا نقطة التنقّل الموحّدة بعد أي تسجيل دخول ناجح (مباشر أو مُستعاد).
 // أي حساب Authentication ليس بريده الصناعي الخاص بالعميلات يُعامَل كحساب مستشارة/إدارة.
 onAuthStateChanged(auth, async (fbUser)=>{
-  if(!fbUser) return; // تبقى على شاشة الدخول كما هي
+  if(user)clearSleepDrafts();
+  if(!fbUser){ if(user){user=null; showScreen('landingScreen');} return; }
   const emailLower=(fbUser.email||'').toLowerCase();
   if(!emailLower.endsWith('@clients.dadasleep.internal')){
     if(fbUser.uid!==consultantUid)return signOut(auth);
@@ -1812,7 +1813,6 @@ function goToDiary(){
 // FOLLOWUP
 async function goToFollowup(){
   const code=viewingClient?.code||user?.code;
-  console.log('📂 [goToFollowup] code:', code, '| isConsultant:', user?.isConsultant, '| viewingClient:', viewingClient?.code);
   showScreen('followupScreen');
   $('fuHeaderName').textContent=viewingClient?.name||user?.name;
   // تحميل عدد أسابيع المتابعة (قراءة مستند العميلة نفسه فقط، وليس المجموعة كاملة —
@@ -1821,7 +1821,6 @@ async function goToFollowup(){
   const clientData=clientSnap.exists()?clientSnap.data():null;
   if(clientData)Object.assign(viewingClient||user,{followStart:clientData.followStart,diaryStart:clientData.diaryStart,callDate:clientData.callDate,callTime:clientData.callTime});
   currentFollowupWeeks=clientData?.followupWeeks||2;
-  console.log('📂 [goToFollowup] followupWeeks من Firestore:', clientData?.followupWeeks, '→ سيُستخدم:', currentFollowupWeeks, '| كامل clientData:', JSON.stringify(clientData));
   // بناء الشاشة
   buildFollowupScreen();
   for(let w=1;w<=currentFollowupWeeks;w++) buildFuDaySelector(w);
@@ -1855,18 +1854,15 @@ function buildFuDaySelector(week){
 // الدالة المركزية: تختار يوم، تبني الـ form، تحمّل البيانات
 async function fuSelectDay(week,dayInWeek,globalDay,btn){
   fuWeek=week;fuDay=globalDay;
-  console.log(`🔵 [fuSelectDay] أسبوع:${week} | يوم في الأسبوع:${dayInWeek} | اليوم الإجمالي:${globalDay} | fuDay الآن:${fuDay}`);
   document.querySelectorAll(`#fuDaySelectorW${week} .day-chip`).forEach((c,i)=>c.classList.toggle('active',i+1===dayInWeek));
   const logEl=$(`fuLogW${week}`);
   if(logEl){
     logEl.innerHTML=buildLogHTML('followup');
     const code=viewingClient?.code||user?.code;
-    console.log(`🔵 [fuSelectDay] يحمّل من Firestore: collection=followup | document=${code}_fu${globalDay}`);
     logEl.dataset.day=globalDay;
     await loadSleepEntry(logEl,code,globalDay,true);
 
   } else {
-    console.warn(`⚠️ [fuSelectDay] fuLogW${week} غير موجود في DOM!`);
   }
 }
 
@@ -1981,15 +1977,11 @@ function buildFollowupScreen(){
 async function addFollowupWeek(){
   const code=viewingClient?.code||user?.code;if(!code)return;
   const newWeeks=currentFollowupWeeks+1;
-  console.log(`➕ [addFollowupWeek] code:${code} | من ${currentFollowupWeeks} أسابيع إلى ${newWeeks}`);
   const clients=await getClients();
   const client=clients.find(c=>c.code===code);
-  console.log(`➕ [addFollowupWeek] العميلة في Firestore:`, client ? JSON.stringify(client) : '❌ غير موجودة');
   if(client){
     await setDoc(doc(db,'clients',code),{followupWeeks:newWeeks},{merge:true});
-    console.log(`✅ [addFollowupWeek] حُفظ followupWeeks:${newWeeks} في clients/${code}`);
   } else {
-    console.warn(`⚠️ [addFollowupWeek] العميلة ${code} غير موجودة — لن يُحفظ`);
   }
   currentFollowupWeeks=newWeeks;
   buildFollowupScreen();
@@ -2595,6 +2587,7 @@ function selectNapMood(pid,val,btn){
 
 function buildLogHTML(mode){
   return `<div class="sleep-entry">${mode==='diary'?'<div class="day-selector" id="daySelector"></div>':''}
+  <div class="save-status" role="status"></div>
   <div class="section-card"><div class="section-title">☀️ وقت الاستيقاظ الصباحي</div>
     <div class="form-group"><label>وقت الاستيقاظ</label>${timePicker(`wakeTime`,'وقت الاستيقاظ')}</div>
   </div>
@@ -2674,10 +2667,11 @@ function chooseWakes(button){
   input.value=button.textContent;
   markWakes(input);
 }
-function validSleep(root){
+function validSleep(root,quiet=false){
+  const alert=message=>{if(!quiet)window.alert(message)};
   for(const box of root.querySelectorAll('.arabic-clock')){
     if(!box.querySelector('input').value&&[...box.querySelectorAll('select')].some(el=>el.value)){
-      alert('أكملي الساعة والدقيقة والفترة أو امسحي الوقت.');box.querySelector('select').focus();return false;
+      alert('أكملي الساعة والدقيقة والفترة أو امسحي الوقت.');if(!quiet)box.querySelector('select').focus();return false;
     }
   }
   const d=getFormData(root);
@@ -2712,15 +2706,25 @@ async function loadDayForm(day,code){
 async function loadSleepEntry(root,code,day,follow){
   const entry=root.querySelector('.sleep-entry'),ticket=Symbol();
   if(!entry)return;
+  const key=[code,day,follow].join('/'),session=user,uid=auth.currentUser?.uid;
+  entry.draft=null;
+  entry.querySelector('.save-status').textContent='';
   entry.request=ticket;
   entry.ready=false;
   const block=busy=>entry.querySelectorAll('.section-card,.btn-primary').forEach(el=>el.inert=busy);
   block(true);
   loadFormData({},entry);
   try{
-    const snapshot=await getDoc(doc(db,follow?'followup':'sleepData',code+(follow?'_fu':'_day')+day));
-    if(!entry.isConnected||entry.request!==ticket)return;
-    loadFormData(snapshot.exists()?snapshot.data():{},entry);
+    const pending=sleepDrafts.get(key);
+    if(pending&&currentDraft(pending)){
+      restoreSleep(entry,pending);
+    }else{
+      const snapshot=await getDoc(doc(db,follow?'followup':'sleepData',code+(follow?'_fu':'_day')+day));
+      if(!entry.isConnected||entry.request!==ticket||user!==session||uid!==auth.currentUser?.uid)return;
+      if(snapshot.metadata?.fromCache&&!snapshot.exists())throw Error('Offline');
+      loadFormData(snapshot.exists()?snapshot.data():{},entry);
+      entry.draft={session,uid,code,day,follow,key,entry,rev:0};
+    }
     entry.ready=true;
     entry.record=[code,day,follow].join('/');
     block(false);
@@ -2792,43 +2796,108 @@ function getFormData(container){
   };
 }
 
-async function saveDay(){
-
-  const code=(user?.isConsultant&&viewingClient)?viewingClient.code:user?.code;if(!code)return;
-  const entry=$('tab-log').querySelector('.sleep-entry');
-  if(!entry?.ready||entry.record!==[code,currentDay,false].join('/')||!validSleep(entry))return;
-  const btn=document.querySelector('#tab-log .btn-primary');
-  if(btn){btn.textContent='جاري الحفظ…';btn.disabled=true;}
-  try{
-    await saveData(code,currentDay,getFormData());await renderSummary(code);
-    if(btn){btn.textContent='✅ تم الحفظ!';btn.style.background='#7a9a7a';}
-    setTimeout(()=>{if(btn){btn.textContent='💾 حفظ اليوم';btn.style.background='';btn.disabled=false;}},2000);
-  }catch{alert('حدث خطأ، تحققي من الاتصال');if(btn){btn.textContent='💾 حفظ اليوم';btn.disabled=false;}}
+// Keep unfinished edits only in this page's memory. Each record has one writer.
+const sleepDrafts=new Map();
+function clearSleepDrafts(){
+  for(const d of sleepDrafts.values())clearTimeout(d.timer);
+  sleepDrafts.clear();
+  document.querySelectorAll('.sleep-entry').forEach(entry=>{entry.ready=false;entry.request=null;entry.draft=null});
+  sleepNotice();
 }
-
-async function saveFuDay(){
-
-  const code=viewingClient?.code||user?.code;if(!code)return;
-  const entry=$('fuLogW'+fuWeek)?.querySelector('.sleep-entry');
-  if(!entry?.ready||entry.record!==[code,fuDay,true].join('/')||!validSleep(entry))return;
-  console.log(`💾 [saveFuDay] بدأ الحفظ | fuWeek:${fuWeek} | fuDay:${fuDay} | code:${code}`);
-  console.log(`💾 [saveFuDay] سيحفظ في: collection=followup | document=${code}_fu${fuDay}`);
-  const btn=document.querySelector(`#fuLogW${fuWeek} .btn-primary`)||document.querySelector('#followupScreen .btn-primary');
-  console.log(`💾 [saveFuDay] الزر المستخدم:`, btn ? `#fuLogW${fuWeek} .btn-primary` : 'btn-primary عام');
-  if(btn){btn.textContent='جاري الحفظ…';btn.disabled=true;}
-  try{
-    const fuContainer=document.querySelector(`#fuLogW${fuWeek}`);
-    const formData=getFormData(fuContainer);
-    console.log(`💾 [saveFuDay] container:`, fuContainer?`#fuLogW${fuWeek}`:'document (fallback)');
-    console.log(`💾 [saveFuDay] البيانات:`, formData);
-    await saveFollowup(code,fuDay,formData);
-    console.log(`✅ [saveFuDay] نجح الحفظ في Firestore: followup/${code}_fu${fuDay}`);
-    if(btn){btn.textContent='✅ تم الحفظ!';btn.style.background='#7a9a7a';}
-    setTimeout(()=>{if(btn){btn.textContent='💾 حفظ اليوم';btn.style.background='';btn.disabled=false;}},2000);
-  }catch(err){
-    console.error(`❌ [saveFuDay] فشل الحفظ:`, err);
-    alert('حدث خطأ');if(btn){btn.textContent='💾 حفظ اليوم';btn.disabled=false;}
+function sleepNotice(){
+  const warning=$('sleepWarning');
+  const pending=[...sleepDrafts.values()].filter(d=>d.issue);
+  warning.hidden=!pending.length;
+  warning.textContent=pending.map(d=>(d.follow?'المتابعة':'المفكرة')+' · يوم '+d.day+' — '+d.issue).join('، ');
+}
+function currentDraft(d){
+  return d.session===user&&d.uid===auth.currentUser?.uid&&sleepDrafts.get(d.key)===d;
+}
+function indicate(d,text,issue=''){
+  d.issue=issue;
+  if(d.entry?.draft===d)d.entry.querySelector('.save-status').textContent=text;
+  sleepNotice();
+}
+function rememberSleep(entry,manual=false){
+  const d=entry?.draft;
+  if(!entry?.ready||!d||d.entry!==entry||d.session!==user||d.uid!==auth.currentUser?.uid||!d.uid)return;
+  if(!manual&&user.isConsultant)return;
+  clearTimeout(d.timer);
+  d.rev++;
+  d.data=getFormData(entry);
+  d.parts=[...entry.querySelectorAll('.arabic-clock select')].map(s=>s.value);
+  d.started=[...entry.querySelectorAll('[data-started]')].map(el=>el.id);
+  d.valid=validSleep(entry,!manual);
+  sleepDrafts.set(d.key,d);
+  if(!d.valid){
+    indicate(d,'مسودة مؤقتة في هذه الصفحة','راجعي الأوقات والبيانات قبل الخروج');
+    return;
   }
+  if(!navigator.onLine){offlineSleep(d);return}
+  indicate(d,'جاري الحفظ…');
+  if(manual)return flushSleep(d);
+  d.timer=setTimeout(()=>flushSleep(d),1000);
+}
+function offlineSleep(d){
+  indicate(d,'بانتظار الاتصال','لا تغلقين الصفحة حتى يرجع الاتصال ويتم الحفظ');
+}
+async function flushSleep(d){
+  if(!currentDraft(d)||!d.valid)return;
+  clearTimeout(d.timer);
+  if(!navigator.onLine){offlineSleep(d);return}
+  if(d.writing)return d.writing;
+  const rev=d.rev;
+  indicate(d,'جاري الحفظ…');
+  const slow=setTimeout(()=>{
+    if(currentDraft(d)&&d.valid)indicate(d,'بانتظار تأكيد الحفظ','الحفظ ما تأكد، خليك في الصفحة');
+  },7000);
+  d.writing=(async()=>{
+    try{
+      await (d.follow?saveFollowup:saveData)(d.code,d.day,d.data);
+      if(!currentDraft(d))return;
+      if(rev===d.rev){
+        sleepDrafts.delete(d.key);
+        indicate(d,'تم الحفظ ✓');
+        if(!d.follow&&$('tab-summary').classList.contains('active')&&(viewingClient?.code||user?.code)===d.code)renderSummary(d.code);
+      }
+    }catch{
+      if(currentDraft(d)&&rev===d.rev)indicate(d,'تعذّر الحفظ','اضغطي حفظ اليوم لإعادة المحاولة قبل الخروج');
+    }finally{
+      clearTimeout(slow);
+      d.writing=null;
+    }
+    if(currentDraft(d)&&rev!==d.rev&&d.valid)return flushSleep(d);
+  })();
+  return d.writing;
+}
+function restoreSleep(entry,d){
+  d.entry=entry;entry.draft=d;
+  loadFormData(d.data,entry);
+  entry.querySelectorAll('.arabic-clock select').forEach((s,i)=>s.value=d.parts[i]);
+  for(const id of d.started)entry.querySelector('#'+id).dataset.started='yes';
+  entry.querySelector('.save-status').textContent=d.issue||'جاري الحفظ…';
+}
+function flushAllSleep(){for(const d of sleepDrafts.values())flushSleep(d)}
+window.addEventListener('online',flushAllSleep);
+window.addEventListener('offline',()=>{for(const d of sleepDrafts.values())if(d.valid)offlineSleep(d)});
+window.addEventListener('beforeunload',e=>{
+  if(sleepDrafts.size){e.preventDefault();e.returnValue='';}
+});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)flushAllSleep()});
+for(const type of ['input','change','click']){
+  document.addEventListener(type,e=>{
+    const entry=e.target.closest('.sleep-entry');
+    if(!entry)return;
+    if(type==='click'&&!e.target.closest('.mood-chip,.wake-buttons button,.arabic-clock button,.timer-btn'))return;
+    if(type!=='click'&&!e.target.matches('input,textarea,select'))return;
+    rememberSleep(entry);
+  });
+}
+function saveDay(){
+  return rememberSleep($('tab-log').querySelector('.sleep-entry'),true);
+}
+function saveFuDay(){
+  return rememberSleep($('fuLogW'+fuWeek)?.querySelector('.sleep-entry'),true);
 }
 
 // SUMMARY
