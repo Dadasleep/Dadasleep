@@ -1,6 +1,6 @@
 const assert=require('node:assert/strict'), vm=require('node:vm');
 const html=require('node:fs').readFileSync('index.html','utf8');
-const source=html.slice(html.indexOf('async function issueJourney'),html.indexOf('async function renderClients'));
+const source=html.slice(html.indexOf('async function issueJourney'),html.indexOf('// Staging only. No existing'));
 const auth={currentUser:{uid:'admin'},authStateReady:async()=>{}};
 let message, attempts=0, visitor=0;
 const docs={};

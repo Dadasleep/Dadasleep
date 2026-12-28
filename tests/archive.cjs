@@ -41,4 +41,24 @@ vm.runInNewContext(part('async function deleteClient','// UI')+part('async funct
  await ctx.confirmDeleteAsync(rows.get('clients/TEST01'),{});
  assert.deepEqual([...rows.keys()],other);
  console.log('Archive deletion and recovery passed');
+ const guest={uid:'guest',isAnonymous:true};
+ let cleaned=false;
+ Object.assign(ctx,{
+  crypto:require('node:crypto').webcrypto,firebaseConfig:{projectId:'dada-sleep-staging'},
+  initializeApp:()=>({}),getAuth:()=>({}),getFirestore:()=>({}),setPersistence:async()=>{},inMemoryPersistence:{},
+  signInAnonymously:async()=>({user:guest}),deleteUser:async u=>{assert.equal(u,guest);cleaned=true},deleteApp:async()=>{},
+  serverTimestamp:()=>1,getDocFromServer:async r=>({...snapshot(r),exists:()=>rows.has(r)}),
+  setDoc:async(r,d)=>rows.set(r,d),updateDoc:async(r,d)=>rows.set(r,{...rows.get(r),...d}),
+  writeBatch:()=>({set:(r,d)=>rows.set(r,d),commit:async()=>{}}),
+  runTransaction:async(_,fn)=>fn({get:ctx.getDocFromServer,set:(r,d)=>rows.set(r,d),update:ctx.updateDoc,delete:r=>rows.delete(r)})
+ });
+ vm.runInNewContext(part('async function quickCheck',"$('checkJourney').onclick"),ctx);
+ await ctx.quickCheck(()=>{});
+ assert(cleaned);assert.deepEqual([...rows.keys()],other);
+ ctx.setDoc=async()=>{throw Error('failure')};
+ await assert.rejects(ctx.quickCheck(()=>{}),/failure/);
+ assert.deepEqual([...rows.keys()],other);
+ ctx.firebaseConfig.projectId='production';
+ await assert.rejects(ctx.quickCheck(()=>{}),/unavailable/);
+ console.log('Isolated staging check passed');
 })();

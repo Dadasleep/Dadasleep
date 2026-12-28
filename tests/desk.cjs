@@ -32,6 +32,7 @@ window.deny=async()=>{auth.currentUser=null;await openDesk(1)};
  await click(2);await p.click('.workspace article button');await p.click('.return');
  await click(4);await p.click('.return');await click(0);
  await p.waitForSelector('.file-toggle');
+ await p.fill("#clientSearch","unknown");assert.equal(await p.locator(".file-toggle").isVisible(),false);await p.fill("#clientSearch","fake");assert(await p.locator(".file-toggle").isVisible());
  assert.equal(await size('.file-toggle'),width<=640?'12px':'13px');
  assert.equal(await p.locator('.file-actions').isVisible(),false);
  await p.click('.file-toggle');

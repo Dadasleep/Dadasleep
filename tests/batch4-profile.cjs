@@ -226,6 +226,13 @@ html = html.replace(/^import .*;\r?$/gm, '').replace('<script type="module">', '
    await page.evaluate(()=>window.sessionSave);assert.equal(await page.locator('#loginScreen').evaluate(e=>e.classList.contains('active')),true);assert.equal(await page.locator('#sec4 .btn-next').isDisabled(),true);
    await page.evaluate(()=>{__fixture.writeGate=null;return __batch4.open();});assert.equal(await page.locator('#s_momName').inputValue(),'تعديل محفوظ');
    await page.evaluate(()=>{__batch4.asMother('RESUME');return __batch4.open()});
+   await page.context().setOffline(true);
+   await page.locator('#s_momName').fill('مسودة');
+   await page.locator('#profileExit').click();
+   assert(await page.locator('#surveyScreen').isVisible());
+   assert.match(await page.locator('#profileState').innerText(),/الاتصال مقطوع/);
+   await page.context().setOffline(false);
+   await page.waitForFunction(()=>__fixture.docs['surveys/RESUME']?.momName==='مسودة');
    await page.locator('#s_momName').fill('اختبار الحفظ');
    await page.locator('#sec1 .btn-next').click();
    await page.waitForFunction(()=>__fixture.docs['surveys/RESUME']?.profileStep===1);

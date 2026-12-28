@@ -4,6 +4,7 @@ test "$(git branch --show-current)" = staging
 node tests/staging.cjs
 node tests/invite.cjs
 node tests/archive.cjs
+node tests/export.cjs
 test ! -e dist-staging
 mkdir -p dist-staging/assets/images
 cp index.html dist-staging/
