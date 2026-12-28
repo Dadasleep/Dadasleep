@@ -34,22 +34,25 @@ service cloud.firestore {
         && request.time < resource.data.created + duration.value(24,'h')
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['claimant','claimed'])
         && request.resource.data.claimant == request.auth.uid
-        && request.resource.data.claimed == request.time
-        && getAfter(/databases/$(database)/documents/journeySessions/$(request.auth.uid)).data.key == key;
+        && request.resource.data.claimed == request.time;
       allow get: if guest() && resource.data.claimant == request.auth.uid
         && sessionKey() == key && current(resource.data,key);
     }
     match /journeySessions/{uid} {
       function claimedNow(key) {
-        let path = /databases/$(database)/documents/journeyInvites/$(key);
-        let d = getAfter(path).data;
-        return get(path).data.claimant == null && d.claimant == uid && d.claimed == request.time;
+        let d = get(/databases/$(database)/documents/journeyInvites/$(key)).data;
+        return d.claimant == uid && current(d,key)
+          && request.time < d.claimed + duration.value(60,'s');
       }
       allow create: if guest() && uid == request.auth.uid
         && request.resource.data.keys().hasOnly(['key'])
         && request.resource.data.key.matches('^[a-f0-9]{64}$')
         && claimedNow(request.resource.data.key);
-      allow get, delete: if guest() && uid == request.auth.uid;
+      allow get: if guest() && uid == request.auth.uid;
+      // Retire the session permanently, including during the initial minute.
+      allow update: if guest() && uid == request.auth.uid
+        && request.resource.data.keys().hasOnly(['closed'])
+        && request.resource.data.closed == true;
     }
     match /clients/{code} {
       allow get: if isConsultant() || owns(code);

@@ -9,12 +9,19 @@ const ctx={auth,consultantUid:'admin',confirm:()=>true,alert:()=>{},crypto:requi
  navigator:{clipboard:{writeText:async s=>message=s}},
  writeBatch:()=>{
   const writes={};
-  return {set:(r,d)=>writes[r]=d,update:(r,d)=>{
+  return {set:(r,d)=>writes[r]=d,commit:async()=>Object.assign(docs,writes)};
+ },
+ updateDoc:async(r,d)=>{
    attempts++;
    if(docs[r].claimant)throw Error('used');
    if(docs['journeyKeys/'+docs[r].owner].key!==r.split('/')[1])throw Error('expired');
-   writes[r]={...docs[r],...d};
-  },commit:async()=>Object.assign(docs,writes)};
+   Object.assign(docs[r],d);
+ },
+ setDoc:async(r,d)=>{
+   assert.equal(r,'journeySessions/'+auth.currentUser.uid);
+   assert.equal(docs['journeyInvites/'+d.key].claimant,auth.currentUser.uid);
+   assert(!docs[r]);
+   docs[r]=d;
  },
  signInAnonymously:async a=>({user:a.currentUser={uid:'guest'+(++visitor),isAnonymous:true}}),
  signOut:async a=>{a.currentUser=null},
@@ -33,7 +40,9 @@ vm.runInNewContext(source+html.slice(html.indexOf('async function restoreMother'
  auth.currentUser=null;
  await assert.rejects(ctx.redeemJourney('bad'));
  await assert.rejects(ctx.redeemJourney(key),/expired/);
- await ctx.redeemJourney(latest);
+ const steps=[];
+ await ctx.redeemJourney(latest,s=>steps.push(s));
+ assert.deepEqual(steps,['التحقق من الجهاز','التحقق من الدعوة','ربط الجهاز بالدعوة','قراءة الجلسة','قراءة الدعوة','فتح ملف الأم']);
  assert.equal(ctx.home,true);assert.equal(ctx.user.code,'TEST01');auth.currentUser=null;
  await assert.rejects(ctx.redeemJourney(latest),/used/);
  const first='guest2';

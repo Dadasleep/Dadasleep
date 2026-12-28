@@ -1515,7 +1515,7 @@ async function logout(){
   $('addClientTab').style.display='none';
   $('tab-comparison').request=null;
   if(auth.currentUser?.isAnonymous && navigator.onLine){
-    await Promise.race([deleteDoc(doc(db,'journeySessions',auth.currentUser.uid)).catch(()=>{}),new Promise(resolve=>setTimeout(resolve,1800))]);
+    await Promise.race([setDoc(doc(db,'journeySessions',auth.currentUser.uid),{closed:true}).catch(()=>{}),new Promise(resolve=>setTimeout(resolve,1800))]);
   }
   try{ await signOut(auth); }catch(e){ console.error('❌ logout:',e); }
   user=null;viewingClient=null;currentDay=1;fuWeek=1;fuDay=1;
@@ -1553,13 +1553,16 @@ onAuthStateChanged(auth, async (fbUser)=>{
   }
 });
 
-async function restoreMother(fbUser){
+async function restoreMother(fbUser,progress=()=>{}){
     const read=async(c,id)=>(await getDocFromServer(doc(db,c,id))).data();
+    progress('قراءة الجلسة');
     const session=await read('journeySessions',fbUser.uid);
     if(!session?.key)throw Error('session');
+    progress('قراءة الدعوة');
     const invite=await read('journeyInvites',session.key);
     if(!invite?.owner || invite.claimant!==fbUser.uid)throw Error('owner');
     const code=invite.code;
+    progress('فتح ملف الأم');
     const data=await read('clients',code);
     if(auth.currentUser?.uid!==fbUser.uid || data?.ownerUid!==invite.owner)throw Error('session');
     user={name:data?.name||'',code,diaryStart:data.diaryStart,followStart:data.followStart,callDate:data.callDate,callTime:data.callTime,days:Number(data?.days)||5,isConsultant:false};
@@ -3089,7 +3092,7 @@ async function issueJourney(client,btn){
     batch.set(doc(db,'journeyInvites',key),{code:client.code,owner:client.ownerUid,created:serverTimestamp(),claimant:null});
     await batch.commit();
     if(auth.currentUser?.uid!==consultantUid)return;
-    const message='أهلًا ماما '+client.name+' 💛\nجهزت لك مساحتك في دادا. افتحي الرابط من متصفح جوالك لبدء رحلة النوم. الرابط خاص فيك، لمرة واحدة خلال ٢٤ ساعة. لا تشاركينه مع أحد.\n\nبعد أول دخول، احفظي صفحة دادا في المفضلة على جوالك. تقدرين تقفلين الصفحة وترجعين لها من نفس المتصفح بدون ما تسجّلين خروج 💛\n\n'+location.origin+'/?invite=2#journey='+key;
+    const message='أهلًا ماما '+client.name+' 💛\nجهزت لك مساحتك في دادا. افتحي الرابط من متصفح جوالك لبدء رحلة النوم. الرابط خاص فيك، لمرة واحدة خلال ٢٤ ساعة. لا تشاركينه مع أحد.\n\nبعد أول دخول، احفظي صفحة دادا في المفضلة على جوالك. تقدرين تقفلين الصفحة وترجعين لها من نفس المتصفح بدون ما تسجّلين خروج 💛\n\n'+location.origin+'/?invite=3#journey='+key;
     try{await navigator.clipboard.writeText(message);alert('نسخت لك رسالة الترحيب. تأكدي من محادثة الأم قبل الإرسال.');}
     catch{prompt('انسخي رسالة الترحيب كاملة',message);}
   }catch{alert('تعذّر إنشاء الدعوة. تأكدي من الاتصال وصلاحيات الكواليس.');}
@@ -3119,12 +3122,10 @@ async function redeemJourney(key,progress=()=>{}){
     visitor=(await signInAnonymously(auth)).user;
     if(!visitor.isAnonymous || auth.currentUser?.uid!==visitor.uid)throw Error('session');
     progress('التحقق من الدعوة');
-    const batch=writeBatch(db);
-    batch.update(doc(db,'journeyInvites',key),{claimant:visitor.uid,claimed:serverTimestamp()});
-    batch.set(doc(db,'journeySessions',visitor.uid),{key});
-    await batch.commit();
-    progress('قراءة الدعوة');
-    await restoreMother(visitor);
+    await updateDoc(doc(db,'journeyInvites',key),{claimant:visitor.uid,claimed:serverTimestamp()});
+    progress('ربط الجهاز بالدعوة');
+    await setDoc(doc(db,'journeySessions',visitor.uid),{key});
+    await restoreMother(visitor,progress);
     showHome();
   }catch(error){
     if(visitor?.isAnonymous && auth.currentUser?.uid===visitor.uid)await signOut(auth);
@@ -3913,16 +3914,19 @@ async function openJourney(key){
     await redeemJourney(key,progress);
     panel.remove();
   }catch(e){
-    const denied=['التحقق من الدعوة','قراءة الدعوة'].includes(step) &&
+    const denied=step==='التحقق من الدعوة' &&
       ['permission-denied','not-found'].includes(e.code);
     const offline=['auth/network-request-failed','unavailable','deadline-exceeded'].includes(e.code);
     const title=document.createElement('strong'), note=document.createElement('p');
     title.textContent=denied?'رابط الدخول غير متاح 💛':'تعذّر فتح الرابط 💛';
-    note.textContent=denied?'يبدو أن الرابط استُخدم من قبل أو انتهت صلاحيته. تواصلي مع مستشارة دادا للحصول على رابط جديد.'
+    note.textContent=denied?'تعذّر التحقق من الدعوة. تأكدي من فتح أحدث رابط وصلك من المستشارة.'
       :step==='فحص الرابط'?'رابط الدعوة غير مكتمل. افتحي الرابط كاملًا من رسالة الترحيب.'
       :offline?'تأكدي من اتصالك بالإنترنت، ثم افتحي الرابط مرة ثانية.'
       :'جرّبي مرة ثانية، وإذا استمرت المشكلة تواصلي مع مستشارة دادا.';
-    panel.replaceChildren(title,note);
+    const detail=document.createElement('small');
+    detail.style.display='block';
+    detail.textContent='الكواليس · '+step+' · '+(['permission-denied','not-found','unavailable','unauthenticated','auth/operation-not-allowed'].includes(e.code)?e.code:'J3');
+    panel.replaceChildren(title,note,detail);
     const contact=document.createElement('a');
     contact.href=WHATSAPP_LINK;
     contact.target='_blank';contact.rel='noopener noreferrer';
