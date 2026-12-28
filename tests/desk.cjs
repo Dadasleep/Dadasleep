@@ -1,7 +1,7 @@
 const {chromium}=require('playwright'),assert=require('node:assert/strict');
 const html=require('fs').readFileSync('index.html','utf8').replace(/^import .*$/gm,'').replace(/const firebaseConfig = await stagingConfig[\s\S]*?const fb = initializeApp/, `
 const firebaseConfig={},initializeApp=()=>({}),getAuth=()=>({}),getFirestore=()=>({}),browserLocalPersistence={},setPersistence=async()=>{},onAuthStateChanged=()=>{};
-const fake={code:'FAKE',name:'اختبار',callDate:'2032-01-01'},doc=()=>({}),collection=()=>'',getDocs=async()=>({docs:[{data:()=>fake}]}),updateDoc=async(_,d)=>Object.assign(fake,d);
+const fake={code:'FAKE',name:'اختبار طويل لاسم الأم',childName:'اسم الطفل للتجربة',callDate:'2032-01-01'},doc=()=>({}),collection=()=>'',getDocs=async()=>({docs:[{data:()=>fake}]}),updateDoc=async(_,d)=>Object.assign(fake,d);
 const fb = initializeApp`).replace('</script>',`
 window.enter=async()=>{auth.currentUser={uid:consultantUid};user={isConsultant:true};await enterConsultantApp()};
 window.deny=async()=>{auth.currentUser=null;await openDesk(1)};
@@ -25,8 +25,15 @@ window.deny=async()=>{auth.currentUser=null;await openDesk(1)};
  assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
  await p.click('.return');await click(3);await p.waitForSelector('.workspace article');await p.click('.return');
  await click(2);await p.click('.workspace article button');await p.click('.return');
- await click(4);await p.click('.return');await click(0);await p.click('.archive-link');await p.waitForSelector('.archive-link',{state:'hidden'});
- await p.click('#archiveSwitch');await p.waitForSelector('.archive-link');
+ await click(4);await p.click('.return');await click(0);
+ await p.waitForSelector('.file-toggle');
+ assert.equal(await p.locator('.file-actions').isVisible(),false);
+ await p.click('.file-toggle');
+ assert.equal(await p.locator('.file-actions button:visible').count(),10);
+ assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ await p.click('.file-toggle');assert.equal(await p.locator('.file-actions').isVisible(),false);
+ await p.click('.file-toggle');await p.click('.archive-link');await p.waitForSelector('.archive-link',{state:'hidden'});
+ await p.click('#archiveSwitch');await p.click('.file-toggle');await p.waitForSelector('.archive-link');
  await p.click('#appScreen .header-back');await p.waitForSelector('.doors');
  await p.evaluate(()=>deny());assert.equal(await p.locator('.tools').count(),0);
  console.log('Passed',width);

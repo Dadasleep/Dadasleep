@@ -460,6 +460,22 @@ textarea{resize:vertical;min-height:76px;}
 .workspace article button{margin-inline-end:8px}
 #clientTools{max-width:640px;margin:0 auto 14px;font-size:14px}
 @media(max-width:530px){.doors{grid-template-columns:1fr;gap:9px}.doors button{padding:12px 15px}.workspace{padding-top:0}.tools select{font-size:12px;padding:9px}}
+
+#clientsList{max-width:640px;margin:auto}
+#clientsList .client-card{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 10px;padding:10px 14px;border-radius:17px;box-shadow:0 3px 16px #473b2410}
+.client-card button{font:600 13px/1.5 'Tajawal',sans-serif;border:0;border-radius:11px;min-height:44px;cursor:pointer;background:#f2f6f1;color:#385439;padding:6px}
+.client-card button:hover{background:#e7efe4}
+.client-card .file-name{text-align:start;background:transparent;padding:3px 0;overflow-wrap:anywhere}
+.file-name strong{font-size:14px;color:var(--warm-brown)}
+.file-name small{display:block;font-size:12px;font-weight:400;color:#746657}
+.file-toggle{min-width:82px}
+.file-toggle:after{content:'';display:inline-block;width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:translateY(-2px) rotate(45deg);margin-right:10px}
+.file-toggle[aria-expanded=true]:after{transform:translateY(2px) rotate(225deg)}
+.file-actions:not([hidden]),.file-manage{display:grid;grid-column:1/-1;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;border-top:1px solid #eee9e1;margin-top:10px;padding-top:12px}
+.file-manage{margin-top:4px;padding-top:6px}
+.file-manage button{background:transparent;color:#736353}
+.file-manage .delete-link{color:#a34438}
+.file-manage .delete-link:hover{background:#fff1ef}
 </style>
 </head>
 <body>
@@ -3038,25 +3054,43 @@ async function renderClients(){
   $('archiveSwitch').textContent=archiveMode?'عرض العميلات الحاليات':'عرض الأرشيف';
   $('archiveSwitch').onclick=()=>{archiveMode=!archiveMode;renderClients()};
   if(!clients.length){el.innerHTML='<div class="empty-state"><div class="empty-icon">👶</div><div class="empty-text">لا توجد عميلات بعد</div></div>';return;}
-  el.innerHTML=clients.map(c=>`
+  el.innerHTML=clients.map((c,i)=>`
     <div class="client-card">
-      <div onclick="viewClientAsync('${c.code}')" style="flex:1;cursor:pointer">
-        <div style="font-size:15px;font-weight:700;color:var(--warm-brown)">${c.childName ? `${c.name} — ${c.childName}` : c.name}</div>
-        <div style="font-size:11px;color:var(--soft-brown);margin-top:2px">كود: ${c.code} — ${c.days||5} أيام</div>
+      <button class="file-name" title="فتح مفكرة النوم">
+        <strong>${safeText([c.name,c.childName].filter(Boolean).join(' — '))}</strong>
+        <small>كود: <bdi>${safeText(c.code)}</bdi> · ${safeText(c.days||5)} أيام</small>
         ${c.diaryStart?`<small>بداية المفكرة · ${calendarDate(c.diaryStart)}</small>`:''}
-      </div>
-      <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;justify-content:flex-end">
-        <button class="compare-btn archive-link">${archiveMode?"استعادة":"أرشفة"}</button><button class="compare-btn journey-link">نسخ رسالة الترحيب</button>
-        <button class="compare-btn case-link">ملخص الحالة</button>
-        <button class="compare-btn dates-link">المواعيد</button>
-        <button class="compare-btn plan-link">خطة طفلي</button>
-        <button class="compare-btn compare-link">مقارنة النوم</button>
-        <button onclick="viewSurveyAsync('${c.code}','${c.name}')" style="background:var(--sage-pale);border:none;border-radius:8px;padding:5px 8px;color:var(--sage);font-size:12px;cursor:pointer;font-family:'Tajawal',sans-serif;font-weight:600">📋</button>
-        <button onclick="viewClientFollowup('${c.code}','${c.name}')" style="background:#eef4ee;border:none;border-radius:8px;padding:5px 8px;color:var(--sage);font-size:12px;cursor:pointer;font-family:'Tajawal',sans-serif;font-weight:600">📊</button>
-        <button onclick="exportClientCSV('${c.code}','${c.name}')" style="background:#fff8ee;border:none;border-radius:8px;padding:5px 8px;color:var(--accent);font-size:12px;cursor:pointer;font-family:'Tajawal',sans-serif;font-weight:600">💾</button>
-        <button onclick="confirmDeleteAsync('${c.code}','${c.name}')" style="background:#fdeaea;border:none;border-radius:8px;padding:5px 8px;color:#c0392b;font-size:12px;cursor:pointer;font-family:'Tajawal',sans-serif;font-weight:600">🗑</button>
+      </button>
+      <button class="file-toggle" aria-expanded="false" aria-controls="actions-${i}">خيارات</button>
+      <div class="file-actions" id="actions-${i}" hidden>
+        <button class="profile-link">ملف الطفل</button>
+        <button class="case-link">ملخص الحالة</button>
+        <button class="follow-link">المتابعة</button>
+        <button class="compare-link">مقارنة النوم</button>
+        <button class="plan-link">خطة طفلي</button>
+        <button class="dates-link">المواعيد</button>
+        <button class="journey-link">نسخ رسالة الترحيب</button>
+        <button class="csv-link">تحميل CSV</button>
+        <div class="file-manage">
+          <button class="archive-link">${archiveMode?'استعادة':'أرشفة'}</button>
+          <button class="delete-link">حذف الملف</button>
+        </div>
       </div>
     </div>`).join('');
+  el.querySelectorAll('.client-card').forEach((card,i)=>{
+    const {code,name}=clients[i],find=selector=>card.querySelector(selector);
+    const toggle=find('.file-toggle'),actions=find('.file-actions');
+    toggle.onclick=()=>{
+      actions.hidden=!actions.hidden;
+      toggle.setAttribute('aria-expanded',String(!actions.hidden));
+      toggle.textContent=actions.hidden?'خيارات':'إغلاق';
+    };
+    find('.file-name').onclick=()=>viewClientAsync(code);
+    find('.profile-link').onclick=()=>viewSurveyAsync(code,name);
+    find('.follow-link').onclick=()=>viewClientFollowup(code,name);
+    find('.csv-link').onclick=()=>exportClientCSV(code,name);
+    find('.delete-link').onclick=()=>confirmDeleteAsync(code,name);
+  });
   el.querySelectorAll('.archive-link').forEach((btn,i)=>btn.onclick=async()=>{
     if(!adminOK()||!confirm(archiveMode?'استعادة الملف؟':'نقل الملف للأرشيف دون حذف بياناته؟'))return;
     try{await updateDoc(doc(db,'clients',clients[i].code),{archived:!archiveMode});await renderClients()}
