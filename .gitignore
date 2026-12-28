@@ -1,1 +1,6 @@
 /dist-staging/
+
+# Paid files never belong in this repository
+*.[pP][dD][fF]
+!assets/demo-sijil.pdf
+!assets/demo-weaning.pdf
