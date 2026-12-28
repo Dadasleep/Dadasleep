@@ -33,7 +33,7 @@ window.rate=async consent=>{currentProductId='weaning';openReviewForm();rfSetSta
    }
    await p.click('.ratingClose');await p.evaluate(()=>mom());
  }
- await p.evaluate(()=>admin());await p.click('.request-rating');await p.evaluate(()=>mom());
+ await p.evaluate(()=>admin());await p.click('.file-toggle');await p.click('.request-rating');await p.evaluate(()=>mom());
  await p.click('#ratingSlot button');await p.click('.ratingStars button:nth-child(4)');
  assert(!await p.isVisible('.sharing'));
  if(mode!=='stars'){
