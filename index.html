@@ -476,6 +476,21 @@ textarea{resize:vertical;min-height:76px;}
 .file-manage button{background:transparent;color:#736353}
 .file-manage .delete-link{color:#a34438}
 .file-manage .delete-link:hover{background:#fff1ef}
+@media(max-width:640px){
+  #tab-desk,#tab-clients{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+  #appScreen:has(:is(#tab-desk,#tab-clients).active) .header-name{font-size:13px}
+  .workspace,#clientTools{font-size:12px}
+  .workspace h2{font-size:17px}
+  .workspace .doors button{font-size:13px}
+  .workspace .doors span{font-size:19px}
+  .workspace .metrics{font-size:11px}
+  .workspace .metrics strong{font-size:17px}
+  .workspace small,.workspace .hint{font-size:12px}
+  .workspace :is(button,select,input,summary),#clientTools button{min-height:44px}
+  #clientsList .client-card button{font-size:12px}
+  #clientsList .file-name strong{font-size:13px}
+  #clientsList .file-name small{font-size:11px}
+}
 </style>
 </head>
 <body>

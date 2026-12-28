@@ -8,11 +8,15 @@ window.deny=async()=>{auth.currentUser=null;await openDesk(1)};
 </script>`);
 (async()=>{
  const b=await chromium.launch({executablePath:'/usr/bin/chromium',args:['--no-sandbox']});
- try{for(const width of [360,1280]){
+ try{for(const width of [360,430,1280]){
  const p=await b.newPage({viewport:{width,height:800}});
  p.setDefaultTimeout(1800);p.on('dialog',d=>d.accept());p.on('pageerror',console.error);
  await p.route('**/*',r=>r.abort());await p.setContent(html);
  await p.waitForFunction(()=>window.enter!==undefined);await p.evaluate(()=>enter());
+ const size=selector=>p.locator(selector).first().evaluate(el=>getComputedStyle(el).fontSize);
+ assert.equal(await size('.workspace h2'),width<=640?'17px':'21px');
+ assert.equal(await size('.doors button'),width<=640?'13px':'16px');
+ assert.equal(await size('.metrics strong'),width<=640?'17px':'22px');
  const click=i=>p.locator('.doors button').nth(i).click();
  assert.equal(await p.locator('.doors button').count(),5);
  assert(!await p.locator('#tab-clients').isVisible());
@@ -27,6 +31,7 @@ window.deny=async()=>{auth.currentUser=null;await openDesk(1)};
  await click(2);await p.click('.workspace article button');await p.click('.return');
  await click(4);await p.click('.return');await click(0);
  await p.waitForSelector('.file-toggle');
+ assert.equal(await size('.file-toggle'),width<=640?'12px':'13px');
  assert.equal(await p.locator('.file-actions').isVisible(),false);
  await p.click('.file-toggle');
  assert.equal(await p.locator('.file-actions button:visible').count(),10);
