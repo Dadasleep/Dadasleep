@@ -1,21 +1,84 @@
-// Inside match /databases/{database}/documents, staging only
-match /journeyKeys/{owner} {
-  allow read, write: if isConsultant();
-}
-match /journeyInvites/{key} {
-  function currentInvite() {
-    let d = resource.data;
-    return request.auth != null
-      && request.auth.token.firebase.sign_in_provider == 'anonymous'
-      && request.time < d.created + duration.value(24, 'h')
-      && get(/databases/$(database)/documents/journeyKeys/$(d.owner)).data.key == key
-      && get(/databases/$(database)/documents/clients/$(d.code)).data.ownerUid == d.owner;
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isConsultant() {
+      return request.auth != null && request.auth.uid == 'U83GxhykLVgRpwcLoz9WkU8ovr43';
+    }
+    function guest() {
+      return request.auth != null && request.auth.token.firebase.sign_in_provider == 'anonymous';
+    }
+    function current(d,key) {
+      return get(/databases/$(database)/documents/journeyKeys/$(d.owner)).data.key == key
+        && get(/databases/$(database)/documents/clients/$(d.code)).data.ownerUid == d.owner;
+    }
+    function sessionKey() {
+      return get(/databases/$(database)/documents/journeySessions/$(request.auth.uid)).data.key;
+    }
+    function linked(code,key) {
+      let d = get(/databases/$(database)/documents/journeyInvites/$(key)).data;
+      return d.code == code && d.claimant == request.auth.uid && current(d,key);
+    }
+    function owns(code) {
+      return guest() && linked(code,sessionKey());
+    }
+    function record(id,suffix) {
+      return id.matches('^[A-Z0-9]+_' + suffix + '[0-9]+$') && owns(id.split('_')[0]);
+    }
+    match /journeyKeys/{owner} {
+      allow read, write: if isConsultant();
+    }
+    match /journeyInvites/{key} {
+      allow create, delete: if isConsultant();
+      allow update: if guest() && resource.data.claimant == null
+        && current(resource.data,key)
+        && request.time < resource.data.created + duration.value(24,'h')
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['claimant','claimed'])
+        && request.resource.data.claimant == request.auth.uid
+        && request.resource.data.claimed == request.time
+        && getAfter(/databases/$(database)/documents/journeySessions/$(request.auth.uid)).data.key == key;
+      allow get: if guest() && resource.data.claimant == request.auth.uid
+        && sessionKey() == key && current(resource.data,key);
+    }
+    match /journeySessions/{uid} {
+      function claimedNow(key) {
+        let path = /databases/$(database)/documents/journeyInvites/$(key);
+        let d = getAfter(path).data;
+        return get(path).data.claimant == null && d.claimant == uid && d.claimed == request.time;
+      }
+      allow create: if guest() && uid == request.auth.uid
+        && request.resource.data.keys().hasOnly(['key'])
+        && request.resource.data.key.matches('^[a-f0-9]{64}$')
+        && claimedNow(request.resource.data.key);
+      allow get, delete: if guest() && uid == request.auth.uid;
+    }
+    match /clients/{code} {
+      allow get: if isConsultant() || owns(code);
+      allow list, write: if isConsultant();
+    }
+    match /surveys/{code} {
+      allow get: if isConsultant() || owns(code);
+      allow create, update: if owns(code);
+      allow delete: if isConsultant();
+    }
+    match /sleepData/{id} {
+      allow read, write: if isConsultant() || record(id,'day');
+    }
+    match /followup/{id} {
+      allow read, write: if isConsultant() || record(id,'fu');
+    }
+    match /weekNotes/{id} {
+      allow read: if isConsultant() || record(id,'w');
+      allow write: if isConsultant();
+    }
+    match /consultantNotes/{code} {
+      allow get: if isConsultant() || owns(code);
+      allow write: if isConsultant();
+    }
+    match /planDrafts/{code} {
+      allow read, write: if isConsultant();
+    }
+    match /reviews/{id} {
+      allow read, write: if isConsultant();
+    }
   }
-  allow create, delete: if isConsultant();
-  allow update: if currentInvite() && resource.data.claimant == null
-    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['claimant','claimed'])
-    && request.resource.data.claimant == request.auth.uid
-    && request.resource.data.claimed == request.time;
-  allow get: if currentInvite() && resource.data.claimant == request.auth.uid
-    && request.time < resource.data.claimed + duration.value(60, 's');
 }

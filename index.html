@@ -919,16 +919,14 @@ body:has(#sleepWarning:not([hidden])) .sleep-entry{padding-bottom:20vh}
   <img src="assets/images/dada-logo.webp" style="width:180px;margin-bottom:0px;mix-blend-mode:multiply;" alt="DaDa">
   <div class="dada-sub">استشارات نوم الأطفال</div>
   <div class="login-card">
-    <p style="text-align:center;margin-bottom:12px">سجّلي دخولك بحساب التجربة لدخول رحلة النوم</p>
+    <p style="text-align:center;margin-bottom:12px">رحلة النوم التجريبية</p>
     <div id="loginAlert" class="alert alert-error" style="display:none"></div>
     <div class="login-tabs">
       <button class="tab-btn active" onclick="switchLoginTab('mother')">الأم</button>
       <button class="tab-btn" onclick="switchLoginTab('consultant')">المستشارة</button>
     </div>
     <div id="motherLoginForm">
-      <div class="form-group"><label>اسم الطفل أو الأم</label><input type="text" id="motherName" placeholder="اسمك 👶🏻"></div>
-      <div class="form-group"><label>الكود السري</label><input type="text" id="motherCode" autocomplete="off" placeholder="الكود اللي أرسلته لك 💛"></div>
-      <button class="btn-primary" onclick="loginMother()">دخول</button>
+      <p style="font-size:15px;line-height:1.9">افتحي رابط الترحيب من رسالة مستشارة دادا 💛<br>إذا سجّلتي خروج أو غيّرتي جهازك، اطلبي منها رابطًا جديدًا.</p>
     </div>
     <div id="consultantLoginForm" style="display:none">
       <div class="form-group"><label>البريد الإلكتروني</label><input type="email" id="consultantEmail" placeholder="بريد حساب المستشارة"></div>
@@ -1209,7 +1207,7 @@ body:has(#sleepWarning:not([hidden])) .sleep-entry{padding-bottom:20vh}
     <div class="form-group"><label>اسم الأم</label><input type="text" id="newClientName" placeholder="مثال: نورة"></div>
     <div class="form-group"><label>اسم الطفل</label><input type="text" id="newClientChildName" placeholder="مثال: لبنى"></div>
     <div class="form-group">
-      <label>الكود السري (يتولّد تلقائيًا)</label>
+      <label>رقم الملف (يتولّد تلقائيًا)</label>
       <div style="display:flex;gap:8px;align-items:center">
         <input type="text" id="newClientCode" readonly style="flex:1;text-align:center;font-weight:700;letter-spacing:2px;background:var(--sage-pale);">
         <button type="button" onclick="regenerateClientCode()" title="توليد كود جديد" style="flex-shrink:0;padding:11px 14px;border:1.5px solid var(--sage);border-radius:12px;background:var(--white);color:var(--sage);font-size:16px;cursor:pointer;">🔄</button>
@@ -1258,17 +1256,7 @@ const db = getFirestore(fb);
 const auth = getAuth(fb);
 setPersistence(auth, browserLocalPersistence).catch(e=>console.error('⚠️ فشل ضبط الجلسة الدائمة:', e));
 
-// تطبيق Firebase فرعي منفصل — يُستخدم فقط عند إنشاء حساب Authentication لعميلة جديدة
-// من لوحة المستشارة، حتى لا تُسجَّل خروج المستشارة من جلستها الحالية أثناء العملية.
-const fbSecondary = initializeApp(firebaseConfig, 'secondary-client-creation');
-const authSecondary = getAuth(fbSecondary);
-
-// الأم لا تدخل أبدًا بريد أو كلمة مرور — فقط الكود كما كانت تفعل دائمًا.
-// هذه الدوال تحوّل كودها داخليًا إلى بريد/كلمة مرور صناعية يستخدمها Firebase Authentication خلف الكواليس.
-// (الأكواد الحالية للعميلات لا تتغيّر — تُستخدم كما هي لبناء هذا البريد الصناعي)
-const codeToEmail    = code => `${code.toLowerCase()}@clients.dadasleep.internal`;
-const codeToPassword = code => `dada_${code}`; // يضمن كلمة مرور بطول 6 أحرف فأكثر مهما كان طول الكود الأصلي
-
+let claimingJourney=false, openingJourney=false;
 // توليد كود عشوائي فريد من 6 خانات: حروف كبيرة + أرقام، بدون رموز يسهل الخلط بينها (O/0, I/1/L)
 const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 function generateRandomCode(len=6){
@@ -1489,35 +1477,6 @@ function switchLoginTab(tab){
   $('consultantLoginForm').style.display=tab==='consultant'?'block':'none';
   $('loginAlert').style.display='none';
 }
-async function loginMother(){
-  const name=$('motherName').value.trim(),code=$('motherCode').value.trim().toUpperCase();
-  const alertEl=$('loginAlert');
-  if(!name||!code){showAlert(alertEl,'يرجى إدخال الاسم والكود');return;}
-  if(isLockedOut()){
-    const mins=Math.ceil((getAttemptState().lockUntil-Date.now())/60000);
-    showAlert(alertEl,`محاولات كثيرة، يرجى المحاولة بعد ${mins} دقيقة`);
-    return;
-  }
-  const btn=document.querySelector('#motherLoginForm .btn-primary');
-  btn.textContent='جاري الدخول...';btn.disabled=true;
-  try{
-    const email=codeToEmail(code), password=codeToPassword(code);
-    const login = await signInWithEmailAndPassword(auth,email,password);
-    const clientSnap=await getDoc(doc(db,'clients',code));
-    if(clientSnap.data()?.ownerUid!==login.user.uid){
-      await signOut(auth);
-      throw Error('Unlinked account');
-    }
-    clearAttempts();
-    // التنقّل للشاشة الرئيسية يتم تلقائيًا عبر onAuthStateChanged بالأسفل
-  }catch(e){
-    registerFailedAttempt();
-    console.error('❌ loginMother:',e);
-    showAlert(alertEl,'حدث خطأ، تحققي من الاتصال');
-  }finally{
-    btn.textContent='دخول';btn.disabled=false;
-  }
-}
 async function loginConsultant(){
   const email=$('consultantEmail').value.trim(),password=$('consultantPassword').value;
   const alertEl=$('loginAlert');
@@ -1555,9 +1514,12 @@ async function logout(){
   $('consultantNavTab').style.display='none';
   $('addClientTab').style.display='none';
   $('tab-comparison').request=null;
+  if(auth.currentUser?.isAnonymous && navigator.onLine){
+    await Promise.race([deleteDoc(doc(db,'journeySessions',auth.currentUser.uid)).catch(()=>{}),new Promise(resolve=>setTimeout(resolve,1800))]);
+  }
   try{ await signOut(auth); }catch(e){ console.error('❌ logout:',e); }
   user=null;viewingClient=null;currentDay=1;fuWeek=1;fuDay=1;
-  $('motherName').value='';$('motherCode').value='';
+
   if($('consultantEmail'))$('consultantEmail').value='';
   $('consultantPassword').value='';
   showScreen('landingScreen');
@@ -1566,30 +1528,40 @@ async function logout(){
 // استعادة الجلسة تلقائيًا إذا كانت الأم أو المستشارة مسجّلة دخول مسبقًا على هذا الجهاز،
 // وأيضًا نقطة التنقّل الموحّدة بعد أي تسجيل دخول ناجح (مباشر أو مُستعاد).
 onAuthStateChanged(auth, async (fbUser)=>{
-  if(user)clearSleepDrafts();
-  if(!fbUser){ if(user){user=null; showScreen('landingScreen');} return; }
-  const emailLower=(fbUser.email||'').toLowerCase();
+  if(user){clearSleepDrafts();user=null;viewingClient=null;showScreen('landingScreen');}
+  if(!fbUser)return;
+  if(claimingJourney)return;
   if(fbUser.uid===consultantUid){
     user={name:'المستشارة',code:'CONSULTANT',isConsultant:true};
     if($('loginScreen').classList.contains('active')) goHome();
     return;
   }
-  if(!emailLower.endsWith('@clients.dadasleep.internal')) return signOut(auth);
-  const code=emailLower.split('@')[0].toUpperCase();
-  if(!code) return;
+  if(typeof journeyFragment==='string' && !claimingJourney && typeof openingJourney!=='undefined' && openingJourney)return;
+  if(!fbUser.isAnonymous)return signOut(auth);
   try{
-    await restoreMother(fbUser,code);
-    if($('loginScreen').classList.contains('active')) goHome();
+    await restoreMother(fbUser);
+    if($('loginScreen').classList.contains('active'))goHome();
   }catch(e){
-    console.error('⚠️ فشل استعادة بيانات العميلة:',e);
+    if(auth.currentUser?.uid!==fbUser.uid)return;
+    if(['unavailable','deadline-exceeded'].includes(e.code)){
+      alert('تأكدي من الاتصال بالإنترنت ثم حدّثي الصفحة لاستعادة رحلتك.');
+      return;
+    }
+    await signOut(auth);
+    if(typeof journeyFragment==='string')return;
+    alert('تعذّر فتح الرحلة. تأكدي من اتصالك واطلبي رابطًا جديدًا من المستشارة عند الحاجة.');
   }
 });
 
-async function restoreMother(fbUser,code){
-    const snap=await getDoc(doc(db,'clients',code));
-    if(auth.currentUser?.uid!==fbUser.uid) throw Error("session");
-    const data=snap.data();
-    if(data?.ownerUid!==fbUser.uid) {await signOut(auth);throw Error("owner");}
+async function restoreMother(fbUser){
+    const read=async(c,id)=>(await getDocFromServer(doc(db,c,id))).data();
+    const session=await read('journeySessions',fbUser.uid);
+    if(!session?.key)throw Error('session');
+    const invite=await read('journeyInvites',session.key);
+    if(!invite?.owner || invite.claimant!==fbUser.uid)throw Error('owner');
+    const code=invite.code;
+    const data=await read('clients',code);
+    if(auth.currentUser?.uid!==fbUser.uid || data?.ownerUid!==invite.owner)throw Error('session');
     user={name:data?.name||'',code,diaryStart:data.diaryStart,followStart:data.followStart,callDate:data.callDate,callTime:data.callTime,days:Number(data?.days)||5,isConsultant:false};
     viewingClient=null;
     currentDay=1;
@@ -3108,7 +3080,7 @@ async function openCase(client){
 }
 async function issueJourney(client,btn){
   if(auth.currentUser?.uid!==consultantUid || !client.ownerUid)return;
-  if(!confirm('إنشاء دعوة لـ '+client.name+'؟ ستلغي أي دعوة سابقة لم تُستخدم.'))return;
+  if(!confirm('إنشاء دعوة لـ '+client.name+'؟ سيتوقف الوصول من الجهاز السابق وتُلغى الدعوة السابقة. تأكدي أن الأم حفظت تعديلاتِها.'))return;
   btn.disabled=true;
   try{
     const key=Array.from(crypto.getRandomValues(new Uint8Array(32)),n=>n.toString(16).padStart(2,'0')).join('');
@@ -3126,33 +3098,38 @@ async function issueJourney(client,btn){
 async function redeemJourney(key,progress=()=>{}){
   if(!/^[a-f0-9]{64}$/.test(key))throw Error('invalid');
   await auth.authStateReady();
+  const previous=auth.currentUser;
+  if(previous?.isAnonymous){
+    try{await restoreMother(previous);}
+    catch(e){
+      if(!['permission-denied','not-found','owner','session'].includes(e.code||e.message))throw e;
+      if(auth.currentUser?.uid===previous.uid)await signOut(auth);
+    }
+  }else if(previous && previous.uid!==consultantUid){
+    await signOut(auth);
+  }
   if(auth.currentUser){
     alert('فيه حساب رحلة نوم مفتوح على هذا الجهاز. تأكدي من الحساب قبل فتح الدعوة. إذا احتجتِ تبديل الحساب، سجّلي الخروج ثم افتحي الرابط من جديد.');
     return;
   }
-  const bridge=initializeApp(firebaseConfig,'journey-claim');
-  const guest=getAuth(bridge);
+  claimingJourney=true;
+  let visitor;
   try{
-    await setPersistence(guest,inMemoryPersistence);
     progress('التحقق من الجهاز');
-    const {user:visitor}=await signInAnonymously(guest);
-    const ref=doc(getFirestore(bridge),'journeyInvites',key);
+    visitor=(await signInAnonymously(auth)).user;
+    if(!visitor.isAnonymous || auth.currentUser?.uid!==visitor.uid)throw Error('session');
     progress('التحقق من الدعوة');
-    await updateDoc(ref,{claimant:visitor.uid,claimed:serverTimestamp()});
+    const batch=writeBatch(db);
+    batch.update(doc(db,'journeyInvites',key),{claimant:visitor.uid,claimed:serverTimestamp()});
+    batch.set(doc(db,'journeySessions',visitor.uid),{key});
+    await batch.commit();
     progress('قراءة الدعوة');
-    const {code,owner}=(await getDocFromServer(ref)).data();
-    if(auth.currentUser || !code || !owner)throw Error('session');
-    progress('تسجيل الدخول');
-    const result=await signInWithEmailAndPassword(auth,codeToEmail(code),codeToPassword(code));
-    if(result.user.uid!==owner){await signOut(auth);throw Error('owner');}
-    progress('فتح ملف الطفل');
-    await restoreMother(result.user,code);
-    if(auth.currentUser?.uid!==owner)throw Error('session');
+    await restoreMother(visitor);
     showHome();
-  }finally{
-    if(guest.currentUser)await deleteUser(guest.currentUser).catch(()=>{});
-    await deleteApp(bridge).catch(()=>{});
-  }
+  }catch(error){
+    if(visitor?.isAnonymous && auth.currentUser?.uid===visitor.uid)await signOut(auth);
+    throw error;
+  }finally{claimingJourney=false;}
 }
 
 async function renderClients(){
@@ -3349,15 +3326,11 @@ async function addClient(){
     // تأكيد أخير أن الكود لم يُستخدم (حماية من تعارض نادر بين فتح النافذة والحفظ)
     const existing=await getDoc(doc(db,'clients',code));
     if(existing.exists()){showAlert(al,'حدث تعارض بالكود، أعيدي فتح النافذة لتوليد كود جديد');return;}
-    const created=await createUserWithEmailAndPassword(authSecondary,codeToEmail(code),codeToPassword(code));
-    try{
-      await saveClient(code,{ownerUid:created.user.uid,name,childName,code,days,...dates,followupWeeks:2,createdAt:new Date().toISOString()});
-    }finally{
-      await signOut(authSecondary);
-    }
+    const ownerUid=crypto.randomUUID();
+    await saveClient(code,{ownerUid,name,childName,code,days,...dates,followupWeeks:2,createdAt:new Date().toISOString()});
     closeAddClientModal();
     archiveMode=false;await renderClients();
-    alert(`✅ تمت إضافة العميلة "${name}"\nالكود السري: ${code}\n\nاضغطي «نسخ رسالة الترحيب» بجانب اسمها لإرسال دعوة. احتفظي بالكود كخيار احتياطي.`);
+    alert('تمت الإضافة. اضغطي «نسخ رسالة الترحيب» بجانب اسم الأم لإرسال رابطها الخاص.');
   }catch(e){
     console.error('❌ addClient:',e);
     showAlert(al,'حدث خطأ أثناء إنشاء حساب العميلة، حاولي مرة أخرى');
@@ -3924,8 +3897,7 @@ async function submitReviewForm() {
   }
 }
 
-Object.assign(window,{chooseWakes,markWakes,changeClock,resetClock,toggleCaregiverOther,goToStore,openProduct,detailCarouselMove,detailCarouselGo,openReviewForm,rfSetStar,submitReviewForm,startNapTimer,stopNapTimer,switchLoginTab,loginMother,loginConsultant,logout,showTab,showFollowupTab,saveDay,saveFuDay,saveConsultantNotes,calcNapDuration,toggleOtherLocation,switchDay,openAddClientModal,closeAddClientModal,addClient,regenerateClientCode,selectDays,viewClientAsync,viewClientFollowup,confirmDeleteAsync,exportAllToCSV,exportClientCSV,nextSection,prevSection,submitSurvey,selectRadio,goHome,goToDiary,goToFollowup,goToProfile,viewSurveyAsync,addFollowupWeek,updateAgeDisplay,formatTime12,fuSelectDay,selectNapMood,fuSelectWeekNotes,saveWeekNotesForm,goToLogin,openWhatsApp,goToStore,showScreen,showHome,openTikTok,openPolicy,closePolicy});
-let openingJourney=false;
+Object.assign(window,{chooseWakes,markWakes,changeClock,resetClock,toggleCaregiverOther,goToStore,openProduct,detailCarouselMove,detailCarouselGo,openReviewForm,rfSetStar,submitReviewForm,startNapTimer,stopNapTimer,switchLoginTab,loginConsultant,logout,showTab,showFollowupTab,saveDay,saveFuDay,saveConsultantNotes,calcNapDuration,toggleOtherLocation,switchDay,openAddClientModal,closeAddClientModal,addClient,regenerateClientCode,selectDays,viewClientAsync,viewClientFollowup,confirmDeleteAsync,exportAllToCSV,exportClientCSV,nextSection,prevSection,submitSurvey,selectRadio,goHome,goToDiary,goToFollowup,goToProfile,viewSurveyAsync,addFollowupWeek,updateAgeDisplay,formatTime12,fuSelectDay,selectNapMood,fuSelectWeekNotes,saveWeekNotesForm,goToLogin,openWhatsApp,goToStore,showScreen,showHome,openTikTok,openPolicy,closePolicy});
 async function openJourney(key){
   if(openingJourney)return;
   openingJourney=true;

@@ -1,4 +1,5 @@
 {
+  "firestore": {"rules": "invite.staging.rules"},
   "hosting": {
     "site": "dada-sleep-staging",
     "public": "dist-staging",
