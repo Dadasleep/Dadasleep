@@ -428,8 +428,12 @@ html = html.replace(/^import .*;\r?$/gm, '').replace('<script type="module">', '
    await page.locator('.share-plan').click();
    await page.waitForFunction(()=>__fixture.docs['consultantNotes/SLEEP'].plan);
    assert.equal(await page.evaluate(()=>__fixture.docs['consultantNotes/SLEEP'].notes),'ملاحظة محفوظة');
+   await page.context().setOffline(true);
    await editor.locator('[name=analysis]').fill('تعديل خاص بالمستشارة');
-   await editor.locator('.save-draft').click();
+   assert.match(await editor.locator('[role=status]').innerText(),/النسخة السابقة/);
+   await editor.locator('.share-plan').click();
+   assert.match(await editor.locator('[role=status]').innerText(),/بالإنترنت/);
+   await page.context().setOffline(false);
    await page.waitForFunction(()=>__fixture.docs['planDrafts/SLEEP'].model.blocks.some(b=>b.text==='تعديل خاص بالمستشارة'));
    await page.evaluate(async()=>{await viewClientFollowup('SLEEP','تجربة');await showFollowupTab('fusummary');});
    assert.match(await page.locator('#fuSummaryDays').innerText(),/الأسبوع 2/);

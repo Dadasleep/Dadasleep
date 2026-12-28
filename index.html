@@ -2154,6 +2154,12 @@ function blockPaper(b,i,plan){
     ${b.key==='schedule'&&b.items.length?'<small>الأوقات تقريبية ونعدّلها حسب استجابة طفلك وظروف يومكم.</small>':''}</section>`;
 }
 let dirtyPlan=null;
+window.addEventListener('online',()=>{
+  if(dirtyPlan?.isConnected)dirtyPlan.resumeSave();
+});
+window.addEventListener('offline',()=>{
+  if(dirtyPlan?.isConnected)dirtyPlan.showOffline();
+});
 window.addEventListener('beforeunload',event=>{
   if(dirtyPlan?.isConnected){event.preventDefault();event.returnValue='';}
 });
@@ -2265,8 +2271,20 @@ async function openPlan(client){
   const info=editor.querySelector('.draft-info span'),back=panel.querySelector('.store-back-btn');
   info.textContent=privateDraft?'تم تحميل مسودتك الخاصة':'مسودة جديدة';
   let version=0,written=0,timer,pending;
+  editor.resumeSave=flush;
+  editor.showOffline=()=>{info.textContent='انقطع الاتصال. خلي الصفحة مفتوحة عشان نحفظ المسودة تلقائيًا عند عودته.';};
+  const fingerprint=p=>JSON.stringify([p.child,p.mom,p.age,visibleBlocks(p)],(k,v)=>
+    v && typeof v==='object' && !Array.isArray(v)
+      ? Object.fromEntries(Object.keys(v).sort().map(key=>[key,v[key]])) : v);
+  let shared=saved?fingerprint(saved):null;
+  function showVisibility(){
+    status.textContent=!shared?'مسودة خاصة، ما شاركتيها مع الأم بعد.':
+      shared===fingerprint(model)?'هذه النسخة ظاهرة للأم.':'تعديلاتك خاصة. الأم تشوف النسخة السابقة حتى تشاركين الخطة من جديد.';
+  }
+  showVisibility();
   async function flush(){
     clearTimeout(timer);
+    if(!navigator.onLine){editor.showOffline();return false;}
     if(pending)return pending;
     if(!version)version++;
     pending=(async()=>{
@@ -2293,7 +2311,8 @@ async function openPlan(client){
     version++;
     dirtyPlan=editor;
     info.textContent='تغييرات بانتظار الحفظ';
-    status.textContent='';
+    showVisibility();
+    if(!navigator.onLine)editor.showOffline();
     clearTimeout(timer);
     timer=setTimeout(flush,800);
     refresh();
@@ -2398,11 +2417,14 @@ async function openPlan(client){
   };
   draw();
   share.onclick=async()=>{
+    if(!navigator.onLine){status.textContent='اتصلي بالإنترنت ثم اضغطي مشاركة من جديد.';return;}
     const plan={child:model.child,mom:model.mom,age:model.age,blocks:visibleBlocks(model),updated:new Date().toISOString()};
     if(!plan.blocks.length||!confirm('مشاركة الخطة مع '+client.name+'؟'))return;
     editor.inert=true;
     back.disabled=true;
-    if(await flush())await sharePart(session,code,'plan',plan,share,status);
+    if(await flush() && navigator.onLine){
+      if(await sharePart(session,code,'plan',plan,share,status))shared=fingerprint(plan);
+    }
     else status.textContent='لم تتم المشاركة. احفظي المسودة أولًا.';
     back.disabled=false;
     editor.inert=false;
