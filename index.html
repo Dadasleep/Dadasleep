@@ -497,6 +497,9 @@ textarea{resize:vertical;min-height:76px;}
 #deliveryMail small,#recoverDemo small{display:block;margin:8px 0;color:#705c45}
 #recoverDemo input{font-size:16px;margin:8px 0}
 #receiptScreen [hidden]{display:none}
+#libraryChoice{display:flex;gap:6px;background:#eaf1e8;padding:5px;border-radius:15px;margin-top:14px}
+#libraryChoice button{flex:1;border:0;font-family:inherit;font-size:14px;min-height:46px;color:#365539;background:none;border-radius:12px;cursor:pointer}
+#libraryChoice button[aria-pressed=true]{background:white;box-shadow:0 2px 8px #35573512;font-weight:bold}
 </style>
 </head>
 <body>
@@ -705,10 +708,11 @@ textarea{resize:vertical;min-height:76px;}
       <h1 tabindex="-1" id="shelfTitle">أهلًا بكِ في مكتبتك 💛</h1>
       <p id="shopIntro"></p>
       <div id="shopNotice" role="status"></div>
-      <details class="shop-panel" id="guestHelp"><summary>اشتريتِ كزائرة؟ استرجعي مشترياتك</summary>
+      <div id="libraryChoice" hidden><button id="guestChoice">اشتريت كزائرة</button><button id="loginChoice">عندي حساب</button></div>
+<section class="shop-panel" id="guestHelp" hidden>
 <form id="recoverDemo"><small>تجربة محلية على نفس المتصفح. سنعرض رسالة وهمية بدون إرسال بريد أو التحقق من ملكيته.</small>
 <label>بريد الشراء<input class="review-input" type="email" dir="ltr" id="recoverEmail" required></label>
-<button class="shelf-download">عرض رسالة الاسترجاع</button><p id="recoverStatus" role="status"></p></form></details>
+<button class="shelf-download">عرض رسالة الاسترجاع</button><p id="recoverStatus" role="status"></p></form></section>
 <form id="shopForm" class="shop-panel">
         <label id="shopNameLabel" hidden>الاسم الأول
           <input class="review-input" id="shopName" autocomplete="given-name" maxlength="40" pattern=".*\S.*">
@@ -3516,7 +3520,14 @@ $('recoverDemo').onsubmit=async e=>{
  }catch{note.textContent='تعذّر الوصول للتخزين المحلي.'}
 };
 $('mailPreview').onclick=()=>{if(currentDemo)simulatedMail([currentDemo])};
-$('receiptLibrary').onclick=()=>openShop();
+$('guestChoice').onclick=()=>drawShop('guest');
+$('loginChoice').onclick=()=>drawShop('login');
+$('receiptLibrary').onclick=()=>{
+  if(checkoutForm.elements.mode.value==='guest'){
+    openShop('guest');
+    $('recoverEmail').value=$('orderGuest').querySelector('[type=email]').value;
+  }else openShop();
+};
 $('previewDownload').onclick=()=>{if(currentDemo)downloadSample(currentDemo)};
 // The store uses its own persistent session in the same staging Auth project.
 const shopAuth=getAuth(initializeApp(firebaseConfig,'store'));
@@ -3537,16 +3548,22 @@ function drawShop(mode='login'){
   const signup=mode==='signup', reset=mode==='reset';
   resetSecret();
   $('shopNotice').textContent='';
-  $('shopForm').hidden=!!member;
+  const guest=mode==='guest'&&!returnToOrder;
+  $('libraryChoice').hidden=returnToOrder||!!member||signup||reset;
+  $('guestChoice').setAttribute('aria-pressed',String(guest));
+  $('loginChoice').setAttribute('aria-pressed',String(!guest));
+  $('guestHelp').hidden=!guest;
+  $('shopForm').hidden=!!member||guest;
   $('shopMember').hidden=!member;
   showDemoShelf(member);
-  $('guestHelp').open=false;$('recoverDemo').reset();$('recoverStatus').textContent='';
+  $('recoverDemo').reset();$('recoverStatus').textContent='';
   $('shopAddress').textContent=member?.email||'';
   $('shelfTitle').textContent=member ? (member.displayName ? 'أهلًا ماما '+member.displayName+' 💛' : 'أهلًا بكِ 💛')
     : reset ? 'استعادة كلمة المرور' : signup ? 'إنشاء حسابي' : 'أهلًا بكِ في مكتبتك 💛';
   $('shopIntro').textContent=member ? 'هنا كل مشترياتك من دادا'
     : reset ? 'أدخلي بريدك عشان نرسل لكِ رابط تغيير كلمة المرور.'
     : signup ? 'سجلي حسابك في دادا حتى توصلي لمشترياتك في أي وقت' : 'سجّلي دخولك للوصول إلى مشترياتك من دادا.';
+  if(guest)$('shopIntro').textContent='استرجعي مشترياتك ببريد الشراء فقط، بدون كلمة مرور.';
   $('shopNameLabel').hidden=$('shopHint').hidden=!signup;
   $('shopName').disabled=!signup;
   $('shopName').required=signup;
@@ -3575,7 +3592,7 @@ function leaveShop(){
     $('openLibrary').focus();
   }
 }
-$('openLibrary').onclick=()=>openShop();
+$('openLibrary').onclick=()=>openShop(member?'login':'guest');
 $('leaveLibrary').onclick=leaveShop;
 $('orderSignIn').onclick=()=>openShop('login',true);
 
