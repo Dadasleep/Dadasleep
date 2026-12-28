@@ -437,6 +437,29 @@ textarea{resize:vertical;min-height:76px;}
 #shopNotice:not(:empty){padding:12px;border-radius:12px;background:#fff4dd;color:#614922;margin-top:12px}
 #shopMember{text-align:center}
 #shopMember .shelf-download{margin:18px auto}
+#appScreen:has(#tab-desk.active) .nav-tabs,#appScreen:has(#tab-desk.active) .header-back,#appScreen:has(#tab-clients.active) .nav-tabs{display:none}
+.workspace{max-width:720px;margin:auto;padding:12px 0 45px;color:#42573f;font-size:14px;line-height:1.8}
+.workspace h2{font-size:21px;margin:12px 0 22px}
+.workspace button,.workspace select,.workspace input,#clientTools button{font:inherit;border:1px solid #dfE6db;border-radius:14px;background:white;color:#435d45;padding:10px 14px;cursor:pointer;min-width:0}
+.workspace .return{border:none;background:none;padding:0}
+.workspace .hint{background:#fff0d5;border-radius:14px;padding:10px;margin:12px 0;font-size:13px}
+.metrics,.doors,.tools,#clientTools{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:16px}
+.metrics{grid-template-columns:repeat(3,1fr);background:#eaf1e7;border-radius:21px;padding:16px 4px;text-align:center;font-size:12px;gap:0}
+.metrics div+div{border-inline-start:1px solid #d1ddcf}
+.metrics strong{display:block;font-size:22px}
+.doors button{display:flex;align-items:center;gap:12px;font-weight:bold;font-size:16px;padding:22px 16px;border:none;box-shadow:0 4px 18px #58412809}
+.doors button:hover,.workspace summary:hover{color:#966635;background:#fffdf6}
+.doors span{margin-inline-start:auto;font-size:23px}
+.doors svg{width:46px;padding:11px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round;background:#eaf1e7;border-radius:16px}
+.doors button:nth-child(even) svg{background:#fbebd8;color:#966035}
+.doors button:last-child,.tools input{grid-column:1/-1}
+.workspace details,.workspace article{padding:16px;background:white;margin:12px 0;border-radius:16px;overflow-wrap:anywhere}
+.workspace small{display:block;color:#706357;font-size:13px}
+.workspace summary{cursor:pointer;font-weight:700}
+.workspace p{margin:6px 0}
+.workspace article button{margin-inline-end:8px}
+#clientTools{max-width:640px;margin:0 auto 14px;font-size:14px}
+@media(max-width:530px){.doors{grid-template-columns:1fr;gap:9px}.doors button{padding:12px 15px}.workspace{padding-top:0}.tools select{font-size:12px;padding:9px}}
 </style>
 </head>
 <body>
@@ -1093,13 +1116,14 @@ textarea{resize:vertical;min-height:76px;}
   </div>
   <div id="tab-case" class="tab-content"></div>
   <div id="tab-comparison" class="tab-content"></div>
+  <div id="tab-desk" class="tab-content"></div>
   <div id="tab-clients" class="tab-content">
     <div class="backup-banner">
       <span style="font-size:20px">💾</span>
       <div class="backup-banner-text">احفظي نسخة احتياطية من كل البيانات</div>
       <button class="backup-btn" onclick="exportAllToCSV()">تحميل CSV</button>
     </div>
-    <div id="clientsList"></div>
+    <div id="clientTools"><button id="newCase">＋ إضافة عميلة</button><button id="archiveSwitch"></button></div><div id="clientsList"></div>
   </div>
 </div>
 
@@ -1465,6 +1489,7 @@ async function loginConsultant(){
   }
 }
 async function logout(){
+  $('tab-desk').replaceChildren();
   $('planScreen').replaceChildren();
   $('tab-case').replaceChildren();$('datePanel').close();$('datePanel').replaceChildren();
   $('tab-comparison').replaceChildren();
@@ -2887,7 +2912,7 @@ async function editDates(client){
       await setDoc(doc(db,'clients',client.code),dates,{merge:true});
       if(session!==user)return;
       if(viewingClient?.code===client.code)Object.assign(viewingClient,dates);
-      box.close();await renderClients();
+      box.close();if(desk.classList.contains('active'))await openDesk(3);else await renderClients();
     }catch{alert('تعذّر حفظ المواعيد. حاولي مجددًا.');}finally{save.disabled=false;}
   };
   box.showModal();
@@ -3007,8 +3032,11 @@ async function renderClients(){
   const el=$('clientsList');if(!el)return;
   el.innerHTML='<div class="empty-state"><div class="empty-icon">⏳</div><div class="empty-text">جاري التحميل…</div></div>';
   const session=user;
-  const clients=await getClients();
-  if(!user?.isConsultant||session!==user)return;
+  const clients=(await getClients()).filter(c=>!!c.archived===archiveMode);
+  if(!adminOK()||session!==user)return;
+  $('newCase').onclick=openAddClientModal;
+  $('archiveSwitch').textContent=archiveMode?'عرض العميلات الحاليات':'عرض الأرشيف';
+  $('archiveSwitch').onclick=()=>{archiveMode=!archiveMode;renderClients()};
   if(!clients.length){el.innerHTML='<div class="empty-state"><div class="empty-icon">👶</div><div class="empty-text">لا توجد عميلات بعد</div></div>';return;}
   el.innerHTML=clients.map(c=>`
     <div class="client-card">
@@ -3018,7 +3046,7 @@ async function renderClients(){
         ${c.diaryStart?`<small>بداية المفكرة · ${calendarDate(c.diaryStart)}</small>`:''}
       </div>
       <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;justify-content:flex-end">
-        <button class="compare-btn journey-link">نسخ رسالة الترحيب</button>
+        <button class="compare-btn archive-link">${archiveMode?"استعادة":"أرشفة"}</button><button class="compare-btn journey-link">نسخ رسالة الترحيب</button>
         <button class="compare-btn case-link">ملخص الحالة</button>
         <button class="compare-btn dates-link">المواعيد</button>
         <button class="compare-btn plan-link">خطة طفلي</button>
@@ -3029,6 +3057,11 @@ async function renderClients(){
         <button onclick="confirmDeleteAsync('${c.code}','${c.name}')" style="background:#fdeaea;border:none;border-radius:8px;padding:5px 8px;color:#c0392b;font-size:12px;cursor:pointer;font-family:'Tajawal',sans-serif;font-weight:600">🗑</button>
       </div>
     </div>`).join('');
+  el.querySelectorAll('.archive-link').forEach((btn,i)=>btn.onclick=async()=>{
+    if(!adminOK()||!confirm(archiveMode?'استعادة الملف؟':'نقل الملف للأرشيف دون حذف بياناته؟'))return;
+    try{await updateDoc(doc(db,'clients',clients[i].code),{archived:!archiveMode});await renderClients()}
+    catch{alert('تعذّر تحديث الملف')}
+  });
   el.querySelectorAll('.journey-link').forEach((btn,i)=>btn.onclick=()=>issueJourney(clients[i],btn));
   el.querySelectorAll('.dates-link').forEach((btn,i)=>btn.onclick=()=>editDates(clients[i]));
   el.querySelectorAll('.case-link').forEach((btn,i)=>btn.onclick=()=>openCase(clients[i]));
@@ -3178,7 +3211,7 @@ async function addClient(){
       await signOut(authSecondary);
     }
     closeAddClientModal();
-    await renderClients();
+    archiveMode=false;await renderClients();
     alert(`✅ تمت إضافة العميلة "${name}"\nالكود السري: ${code}\n\nاضغطي «نسخ رسالة الترحيب» بجانب اسمها لإرسال دعوة. احتفظي بالكود كخيار احتياطي.`);
   }catch(e){
     console.error('❌ addClient:',e);
@@ -3195,11 +3228,13 @@ async function enterConsultantApp(){
   $('headerName').textContent='المستشارة';$('headerCode').textContent='بوابة المستشارة';
   $('consultantNavTab').style.display='block';$('addClientTab').style.display='block';
   $('tab-log').innerHTML=`<div class="empty-state"><div class="empty-icon">👩‍💼</div><div class="empty-text">اختاري عميلة من تبويب "العملاء"</div></div>`;
-  await showTab('clients');
+  await openDesk();
 }
 
 // TABS
 async function showTab(tabId){
+  if(tabId==='desk'&&!adminOK())return;
+  if(tabId!=='desk')desk.replaceChildren();
   if(['clients','comparison','case'].includes(tabId)&&!user?.isConsultant)return;
   if(tabId!=='case')$('tab-case').replaceChildren();
   document.querySelectorAll('#appScreen .tab-content').forEach(t=>t.classList.remove('active'));
@@ -3715,6 +3750,137 @@ window.addEventListener('hashchange',()=>{
   openJourney(key);
 });
 if(typeof journeyFragment==='string')openJourney(journeyFragment);
+const desk=$('tab-desk'), adminOK=()=>user?.isConsultant&&auth.currentUser?.uid===consultantUid;
+const todaySA=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Riyadh'}).format(new Date());
+const sampleOrders=['نورة','سارة','ريم','هند','منى','دلال','مها','أمل'].map((name,i)=>{
+  const product=i%3===1?'sijil':'weaning';
+  return {id:1024-i,name,email:'demo'+i+'@example.invalid',date:shiftDate(todaySA(),-[0,0,1,2,5,8,14,31][i]),product,
+    amount:parseFloat(STORE_PRODUCTS[product].priceNew),paid:! [2,5].includes(i),sent:![0,2,5].includes(i)};
+});
+const samples=[
+ {type:'الاستشارات',text:'صارت مواعيد النوم أوضح لنا.',status:'معلّق'},
+ {type:'المنتجات',text:'ساعدني الدليل أرتّب خطوات الفطام.',status:'معلّق'},
+ {type:'المنتجات',text:'أتمنى إضافة صفحات أكثر للسجل.',status:'خاص'}
+];
+const demoNote='<p class="hint">بيانات وهمية للتجربة فقط · لا دفع أو إرسال أو نشر فعلي</p>';
+const menu=['الاستشارات','إدارة المتجر','التقييمات','جدولي','الإحصائيات'];
+const art=['M21 14A9 9 0 0 1 10 3a9 9 0 1 0 11 11Z M17 3v6m-3-3h6','M4 8h16l1 13H3L4 8ZM9 10V6a3 3 0 0 1 6 0v4','M12 2l3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1Z','M4 5h16v16H4ZM8 3v4m8-4v4M4 10h16M8 15h2m4 0h2','M3 21h18M6 17v-5m6 5V4m6 13V8'];
+const totals=items=>items.filter(o=>o.paid).reduce((n,o)=>n+o.amount,0);
+function deskMetrics(items){
+ return '<div class="metrics">'+items.map(([n,label])=>'<div><strong>'+n+'</strong>'+label+'</div>').join('')+'</div>';
+}
+function diaryEvents(c){
+ const out=[];
+ function add(date,label,time=''){if(date)out.push({date,label,time,c});}
+ add(shiftDate(c.diaryStart,Number(c.days||5)),'مراجعة المفكرة');
+ add(c.callDate,'مكالمة',c.callTime);
+ for(let i=1;i<=Number(c.followupWeeks||2);i++)add(shiftDate(c.followStart,i*7-1),'متابعة الأسبوع '+i);
+ return out;
+}
+let archiveMode=false;
+async function openDesk(page=-1){
+ if(!adminOK())return;
+ const session=user;
+ viewingClient=null;
+ $('headerName').textContent='رُبى';$('headerCode').textContent='مساحة المستشارة';
+ if(page===0){archiveMode=false;return showTab('clients')}
+ await showTab('desk');
+ if(!adminOK()||user!==session)return;
+ desk.innerHTML='<div class="workspace"></div>';
+ const box=desk.firstChild;
+ window.scrollTo(0,0);
+ const visit=i=>openDesk(i);
+ function title(){
+   box.innerHTML='<button class="return">→ الرئيسية</button><h2>'+menu[page]+'</h2>';
+   box.firstChild.onclick=()=>visit(-1);
+ }
+ if(page>=0)title();
+ if(page===1)return ordersPage(box);
+ if(page===2){
+   box.insertAdjacentHTML('beforeend',demoNote+'<select aria-label="نوع التقييم"><option>الكل</option><option>الاستشارات</option><option>المنتجات</option><option>بانتظار الاعتماد</option></select><section></section>');
+   const filter=box.querySelector('select'),list=box.lastChild;
+   function draw(){
+     list.replaceChildren();
+     for(const item of samples.filter(r=>!filter.selectedIndex||r.type===filter.value||(filter.selectedIndex===3&&r.status==='معلّق'))){
+       const row=document.createElement('article');
+       row.innerHTML='<small>'+item.type+' · '+item.status+'</small><p>'+item.text+'</p>';
+       if(item.status!=='خاص')for(const [label,status] of item.status==='منشور'?[['إخفاء','مخفي']]:item.status==='معلّق'?[['اعتماد','منشور'],['رفض','مرفوض']]:[['اعتماد','منشور']]){
+         const btn=document.createElement('button');btn.textContent=label;btn.onclick=()=>{item.status=status;draw()};row.append(btn);
+       }
+       list.append(row);
+     }
+     if(!list.childElementCount)list.textContent='لا توجد تقييمات هنا.';
+   }
+   filter.onchange=draw;return draw();
+ }
+ const date=todaySA(),start=shiftDate(date,-new Date(date+'T00:00Z').getUTCDay());
+ let all=[];
+ try{all=(await getDocs(collection(db,'clients'))).docs.map(d=>d.data())}catch{all=null}
+ if(!box.isConnected||!adminOK()||session!==user)return;
+ const active=(all||[]).filter(c=>!c.archived),events=active.flatMap(diaryEvents).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));
+ const week=events.filter(e=>e.date>=start&&e.date<shiftDate(start,7));
+ if(!all)box.insertAdjacentHTML('beforeend','<p>تعذّر تحميل الاستشارات. أعيدي فتح الصفحة للمحاولة.</p>');
+ if(page===3){
+   box.insertAdjacentHTML('beforeend','<select aria-label="الفترة"><option>من اليوم</option><option>هذا الأسبوع</option><option>كل المواعيد</option></select><section></section>');
+   const f=box.querySelector('select'),list=box.lastChild;
+   function draw(){
+     list.replaceChildren();
+     for(const e of [events.filter(x=>x.date>=date),week,events][f.selectedIndex]){
+       const row=document.createElement('article');
+       row.innerHTML='<small>'+calendarDate(e.date)+' '+safeText(e.time?formatTime12(e.time):'')+'</small><p>'+e.label+' · '+safeText(e.c.name)+'</p><button>تعديل المواعيد</button>';
+       row.lastChild.onclick=()=>editDates(e.c);list.append(row);
+     }
+     if(!list.childElementCount)list.textContent='لا توجد مواعيد في هذه الفترة.';
+   }
+   f.onchange=draw;return draw();
+ }
+ if(page===4){
+   box.insertAdjacentHTML('beforeend',deskMetrics([[all?.length??'—','ملفات العميلات'],[all?all.length-active.length:'—','مؤرشفة'],[all?active.length:'—','حالية']])+demoNote+deskMetrics([[totals(sampleOrders),'المبيعات بالريال'],[sampleOrders.length,'الطلبات'],[sampleOrders.filter(x=>x.paid).length,'مدفوعة']]));
+   return;
+ }
+ const hour=Number(new Intl.DateTimeFormat('en-GB',{hour:'2-digit',timeZone:'Asia/Riyadh'}).format(new Date()));
+ box.insertAdjacentHTML('beforeend','<h2>'+(hour<12?'صباح الخير':'مساء الخير')+'، رُبى 💛</h2>'+
+ deskMetrics([[all?active.length:'—','عميلات حاليات'],[samples.filter(r=>r.status==='معلّق').length,'تقييمات تجريبية معلّقة'],[all?week.filter(e=>e.label==='مكالمة').length:'—','مكالمات الأسبوع']])+
+ '<section class="doors">'+menu.map((label,i)=>`<button><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${art[i]}"/></svg>${label}<span>‹</span></button>`).join('')+'</section>');
+ box.querySelectorAll('.doors button').forEach((b,i)=>b.onclick=()=>visit(i));
+}
+function ordersPage(box){
+ box.insertAdjacentHTML('beforeend',demoNote+`<div class="tools"><input type="search" placeholder="رقم الطلب، الاسم أو البريد" aria-label="بحث"><select aria-label="حالة الطلب"><option>كل الطلبات</option><option>مدفوع</option><option>بانتظار الدفع</option><option>بانتظار التسليم</option><option>تم التسليم</option></select><select aria-label="الفترة"><option>كل الفترات</option><option>آخر ٧ أيام</option><option>آخر ٣٠ يومًا</option></select></div><section></section>`);
+ const catalog=document.createElement('details');
+ catalog.innerHTML='<summary>المنتجات والأسعار والخصومات</summary><small>معاينة فقط داخل هذا القسم. أسعار الطلبات السابقة محفوظة.</small>';
+ box.insertBefore(catalog,box.querySelector('.tools'));
+ for(const product of Object.values(STORE_PRODUCTS)){
+   const row=document.createElement('article');
+   const base=parseFloat(product.priceOld||product.priceNew);
+   row.innerHTML=`<strong>${product.name}</strong><div class="tools prices"><label>السعر بالريال<input type="number" min="0.01" step="0.01" value="${base}" style="width:100%"></label><label>الخصم بالريال<input type="number" min="0" step="0.01" value="${base-parseFloat(product.priceNew)}" style="width:100%"></label></div><output></output>`;
+   const [price,discount]=row.querySelectorAll('input');
+   row.oninput=()=>{
+     const net=price.valueAsNumber-discount.valueAsNumber;
+     row.lastChild.textContent=price.validity.valid&&discount.validity.valid&&net>0?'السعر بعد الخصم · '+net.toFixed(2)+' ريال':'راجعي السعر والخصم';
+   };
+   row.oninput();catalog.append(row);
+ }
+ const q=box.querySelector('.tools input[type=search]'),[state,period]=box.querySelectorAll('select'),list=box.lastChild;
+ function draw(){
+   const term=q.value.trim().replace(/^#/,'').toLowerCase().replace(/[٠-٩]/g,n=>n.charCodeAt(0)-1632);
+   const rows=sampleOrders.filter(o=>[true,o.paid,!o.paid,o.paid&&!o.sent,o.sent][state.selectedIndex]&&(!period.selectedIndex||o.date>=shiftDate(todaySA(),period.selectedIndex===1?-6:-29))&&[o.id,o.name,o.email].some(v=>String(v).includes(term)));
+   const paid=rows.filter(o=>o.paid);
+   list.innerHTML=deskMetrics([[totals(rows),'المبيعات بالريال'],[rows.length,'الطلبات'],[paid.length,'مدفوعة']]);
+   if(!rows.length){list.insertAdjacentHTML('beforeend','<p>ما لقينا طلب بهذا البحث.</p>');return}
+   if(paid.length)list.insertAdjacentHTML('beforeend','<article><strong>الأكثر مبيعًا</strong>'+Object.values(STORE_PRODUCTS).map(p=>[p.name,paid.filter(o=>o.product===p.id).length]).sort((a,b)=>b[1]-a[1]).map(([label,n])=>'<p>'+label+' · '+n+'</p>').join('')+'</article>');
+   for(const o of rows){
+     const card=document.createElement('details');
+     card.innerHTML=`<summary>#${o.id} · ${o.name} · ${o.amount} ريال<small>${STORE_PRODUCTS[o.product].name} · ${o.date}</small><small>${o.paid?'مدفوع':'بانتظار الدفع'} · ${o.sent?'تم التسليم':o.paid?'بانتظار التسليم':'لم يُرسل'}</small></summary><p dir="ltr">${o.email}</p>${o.paid?'<button>'+(o.sent?'محاكاة إعادة إرسال الرابط':'محاكاة إرسال الرابط')+'</button>':''}<p role="status">${o.notice||''}</p>`;
+     if(o.paid)card.querySelector('button').onclick=()=>{
+       o.sent=true;o.notice='تمت المحاكاة فقط، لم يُرسل بريد.';
+       draw();list.querySelectorAll('details').forEach(d=>{if(d.textContent.startsWith('#'+o.id+' '))d.open=true});
+     };
+     list.append(card);
+   }
+ }
+ q.oninput=state.onchange=period.onchange=draw;draw();
+}
+
 </script>
 </body>
 </html>
