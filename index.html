@@ -474,6 +474,7 @@ textarea{resize:vertical;min-height:76px;}
 .file-actions:not([hidden]),.file-manage{display:grid;grid-column:1/-1;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;border-top:1px solid #eee9e1;margin-top:10px;padding-top:12px}
 .file-manage{margin-top:4px;padding-top:6px}
 .file-manage button{background:transparent;color:#736353}
+.file-actions button[hidden]{display:none!important}
 .file-manage .delete-link{color:#a34438}
 .file-manage .delete-link:hover{background:#fff1ef}
 @media(max-width:640px){
@@ -1229,7 +1230,7 @@ body:has(#sleepWarning:not([hidden])) .sleep-entry{padding-bottom:20vh}
 
 <script type="module">
 import { deleteApp, initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
-import { writeBatch, updateDoc, getDocFromServer, serverTimestamp, getFirestore, doc, setDoc, getDoc, collection, getDocs, deleteDoc, addDoc, query, where, orderBy } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+import { runTransaction, getDocsFromServer, documentId, limit, writeBatch, updateDoc, getDocFromServer, serverTimestamp, getFirestore, doc, setDoc, getDoc, collection, getDocs, deleteDoc, addDoc, query, where, orderBy } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 import { signInAnonymously, inMemoryPersistence, updateProfile, sendPasswordResetEmail, getAuth, setPersistence, browserLocalPersistence, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, deleteUser, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
 
 const journeyFragment=location.hash.startsWith('#journey=') ? location.hash.slice(9) : (new URLSearchParams(location.search).has('invite') ? '' : null);
@@ -1320,15 +1321,45 @@ const loadWeekNotes = async(code,week)=>{ try{const s=await getDoc(doc(db,'weekN
 const saveConsNotes = async(code,notes)=> await setDoc(doc(db,'consultantNotes',code),{notes,code,savedAt:new Date().toISOString()},{merge:true});
 const loadConsNotes = async(code)=>{ try{const s=await getDoc(doc(db,'consultantNotes',code));return s.exists()?s.data().notes:'';}catch{return '';}};
 const getClients    = async()=>{ try{const s=await getDocs(collection(db,'clients'));return s.docs.map(d=>d.data());}catch{return[];}};
-const saveClient    = async(code,data)=> await setDoc(doc(db,'clients',code),data);
-const deleteClient  = async(code)=>{
-  await deleteDoc(doc(db,'planDrafts',code));
-  await deleteDoc(doc(db,'clients',code));
-  try{await deleteDoc(doc(db,'surveys',code));}catch{}
-  try{await deleteDoc(doc(db,'consultantNotes',code));}catch{}
-  for(let i=1;i<=7;i++) try{await deleteDoc(doc(db,'sleepData',`${code}_day${i}`));}catch{}
-  for(let i=1;i<=14;i++) try{await deleteDoc(doc(db,'followup',`${code}_fu${i}`));}catch{}
-};
+async function deleteClient(client){
+  const {code,ownerUid,createdAt,name}=client;
+  if(!client.archived || !/^[A-Z0-9]+$/.test(code) || !navigator.onLine)throw Error('invalid');
+  const ref=doc(db,'clients',code);
+  const checked=(work,starting=false)=>runTransaction(db,async tx=>{
+    const live=(await tx.get(ref)).data();
+    if(!adminOK()||!live?.archived||live.code!==code||live.ownerUid!==ownerUid||
+       live.createdAt!==createdAt||live.name!==name||(!starting&&!live.deleting))throw Error('changed');
+    work(tx);
+  });
+  // Lock the file before enumerating records. Keep it visible for retries until the last commit.
+  await checked(tx=>tx.update(ref,{deleting:true}),true);
+  const drain=async (group,filters,related=()=>[])=>{
+    const q=query(collection(db,group),...filters,limit(100));
+    while(true){
+      const rows=(await getDocsFromServer(q)).docs;
+      if(!rows.length)return;
+      await checked(tx=>{
+        for(const row of rows){
+          for(const child of related(row))tx.delete(child);
+          tx.delete(row.ref);
+        }
+      });
+    }
+  };
+  for(const group of ['sleepData','followup','weekNotes']){
+    await drain(group,[where(documentId(),'>=',code+'_'),where(documentId(),'<',code+'`')]);
+  }
+  await drain('journeyFeedback',[where('code','==',code)],row=>[doc(db,'journeyStories',row.id)]);
+  await drain('journeyInvites',[where('code','==',code)],row=>{
+    const uid=row.data().claimant;
+    return uid?[doc(db,'journeySessions',uid)]:[];
+  });
+  await checked(tx=>{
+    for(const group of ['surveys','consultantNotes','planDrafts','journeyRequests'])tx.delete(doc(db,group,code));
+    if(ownerUid)tx.delete(doc(db,'journeyKeys',ownerUid));
+    tx.delete(ref);
+  });
+}
 
 // UI
 const $=id=>document.getElementById(id);
@@ -2001,7 +2032,7 @@ async function addFollowupWeek(){
   const clients=await getClients();
   const client=clients.find(c=>c.code===code);
   if(client){
-    await saveClient(code,{...client,followupWeeks:newWeeks});
+    await updateDoc(doc(db,'clients',code),{followupWeeks:newWeeks});
   } else {
   }
   currentFollowupWeeks=newWeeks;
@@ -3011,7 +3042,7 @@ async function editDates(client){
     if(user!==session||!validDates(dates,client.days||5))return;
     save.disabled=true;
     try{
-      await setDoc(doc(db,'clients',client.code),dates,{merge:true});
+      await updateDoc(doc(db,'clients',client.code),dates);
       if(session!==user)return;
       if(viewingClient?.code===client.code)Object.assign(viewingClient,dates);
       box.close();if(desk.classList.contains('active'))await openDesk(3);else await renderClients();
@@ -3137,12 +3168,21 @@ async function renderClients(){
   const el=$('clientsList');if(!el)return;
   el.innerHTML='<div class="empty-state"><div class="empty-icon">⏳</div><div class="empty-text">جاري التحميل…</div></div>';
   const session=user;
-  const clients=(await getClients()).filter(c=>!!c.archived===archiveMode);
+  const archived=archiveMode;
+  const ticket=el.ticket={};
+  let clients;
+  try{
+    clients=(await getDocsFromServer(collection(db,'clients'))).docs.map(row=>row.data()).filter(c=>!!c.archived===archived);
+  }catch{
+    if(el.ticket===ticket)el.textContent='تعذّر تحميل الملفات. تأكدي من الاتصال وأعيدي فتح القسم.';
+    return;
+  }
+  if(el.ticket!==ticket||archiveMode!==archived)return;
   if(!adminOK()||session!==user)return;
   $('newCase').onclick=openAddClientModal;
   $('archiveSwitch').textContent=archiveMode?'عرض العميلات الحاليات':'عرض الأرشيف';
   $('archiveSwitch').onclick=()=>{archiveMode=!archiveMode;renderClients()};
-  if(!clients.length){el.innerHTML='<div class="empty-state"><div class="empty-icon">👶</div><div class="empty-text">لا توجد عميلات بعد</div></div>';return;}
+  if(!clients.length){el.innerHTML='<div class="empty-state"><div class="empty-icon">👶</div><div class="empty-text">'+(archived?'الأرشيف فارغ':'لا توجد عميلات بعد')+'</div></div>';return;}
   el.innerHTML=clients.map((c,i)=>`
     <div class="client-card">
       <button class="file-name" title="فتح مفكرة النوم">
@@ -3162,7 +3202,7 @@ async function renderClients(){
         <button class="csv-link">تحميل CSV</button>
         <div class="file-manage">
           <button class="archive-link">${archiveMode?'استعادة':'أرشفة'}</button>
-          <button class="delete-link">حذف الملف</button>
+          ${c.archived?'<button class="delete-link">'+(c.deleting?'متابعة الحذف':'حذف نهائي')+'</button>':''}
         </div>
       </div>
     </div>`).join('');
@@ -3178,11 +3218,27 @@ async function renderClients(){
     find('.profile-link').onclick=()=>viewSurveyAsync(code,name);
     find('.follow-link').onclick=()=>viewClientFollowup(code,name);
     find('.csv-link').onclick=()=>exportClientCSV(code,name);
-    find('.delete-link').onclick=()=>confirmDeleteAsync(code,name);
+    const remove=find('.delete-link');
+    if(remove)remove.onclick=()=>confirmDeleteAsync(clients[i],remove);
+    if(clients[i].deleting){
+      find('.file-name').disabled=true;
+      find('.file-toggle').textContent='حذف معلّق';
+      actions.querySelectorAll('button:not(.delete-link)').forEach(b=>b.hidden=true);
+      actions.hidden=false;
+      toggle.setAttribute('aria-expanded','true');
+    }
   });
   el.querySelectorAll('.archive-link').forEach((btn,i)=>btn.onclick=async()=>{
-    if(!adminOK()||!confirm(archiveMode?'استعادة الملف؟':'نقل الملف للأرشيف دون حذف بياناته؟'))return;
-    try{await updateDoc(doc(db,'clients',clients[i].code),{archived:!archiveMode});await renderClients()}
+    if(!adminOK()||clients[i].deleting||!confirm(archiveMode?'استعادة الملف؟':'نقل الملف للأرشيف؟ تبقى البيانات محفوظة ويستمر وصول الأم.'))return;
+    try{
+      const c=clients[i],ref=doc(db,'clients',c.code);
+      await runTransaction(db,async tx=>{
+        const live=(await tx.get(ref)).data();
+        if(!adminOK()||!live||live.deleting||live.ownerUid!==c.ownerUid||live.createdAt!==c.createdAt||!!live.archived!==archived)throw Error('changed');
+        tx.update(ref,{archived:!archived});
+      });
+      await renderClients();
+    }
     catch{alert('تعذّر تحديث الملف')}
   });
   el.querySelectorAll('.journey-link').forEach((btn,i)=>btn.onclick=()=>issueJourney(clients[i],btn));
@@ -3229,11 +3285,24 @@ async function viewSurveyAsync(code,name){
   showTab('log');
 }
 
-async function confirmDeleteAsync(code,name){
-  if(!confirm(`هل أنتِ متأكدة من حذف "${name}"؟`))return;
-  await deleteClient(code);if(viewingClient?.code===code)viewingClient=null;await renderClients();
+async function confirmDeleteAsync(client,btn){
+  if(!adminOK()||!client.archived||btn.disabled)return;
+  if(!navigator.onLine)return alert('تأكدي من الاتصال بالإنترنت قبل الحذف.');
+  const {code,name}=client;
+  if(prompt('حذف نهائي لملف '+name+'؟\nسيُحذف ملف الطفل والمفكرة وكل أسابيع المتابعة والخطط والمسودات والدعوات وتقييم الاستشارة المرتبط به. لا يمكن التراجع.\nللتأكيد اكتبي رقم الملف '+code)?.trim().toUpperCase()!==code)return;
+  btn.disabled=true;
+  btn.textContent='جارٍ الحذف…';
+  try{
+    await deleteClient(client);
+    if(viewingClient?.code===code)viewingClient=null;
+    alert('تم حذف ملف الاستشارة وسجلاته.');
+  }catch{
+    alert('لم يتأكد اكتمال الحذف. افتحي الأرشيف عند عودة الاتصال واختاري متابعة الحذف إذا ظهر الملف.');
+  }finally{
+    btn.disabled=false;
+    if(adminOK())await renderClients();
+  }
 }
-
 // EXPORT CSV
 function downloadCSV(rows,filename){
   const csv=rows.map(r=>r.map(c=>`"${String(c).replace(/"/g,'""')}"`).join(',')).join('\n');
@@ -3328,7 +3397,11 @@ async function addClient(){
     const existing=await getDoc(doc(db,'clients',code));
     if(existing.exists()){showAlert(al,'حدث تعارض بالكود، أعيدي فتح النافذة لتوليد كود جديد');return;}
     const ownerUid=crypto.randomUUID();
-    await saveClient(code,{ownerUid,name,childName,code,days,...dates,followupWeeks:2,createdAt:new Date().toISOString()});
+    const ref=doc(db,'clients',code);
+    await runTransaction(db,async tx=>{
+      if((await tx.get(ref)).exists())throw Error('duplicate');
+      tx.set(ref,{ownerUid,name,childName,code,days,...dates,followupWeeks:2,createdAt:new Date().toISOString()});
+    });
     closeAddClientModal();
     archiveMode=false;await renderClients();
     alert('تمت الإضافة. اضغطي «نسخ رسالة الترحيب» بجانب اسم الأم لإرسال رابطها الخاص.');

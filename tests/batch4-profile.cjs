@@ -7,12 +7,14 @@ const assert = require('node:assert/strict');
 const root = path.resolve(__dirname, '..');
 const mocks = `
 const collection=()=>({}),getDocs=async()=>({docs:[{data:()=>({name:'تجربة',code:'SLEEP',days:5,followupWeeks:3,...__fixture.docs['clients/SLEEP']})}]});
+const getDocsFromServer=getDocs;
 window.__fixture={docs:{},writes:[],failRead:false,failWrite:false,readDelay:0,readGates:{},writeGate:null,writeAttempts:0};
 const initializeApp=()=>({}),getFirestore=()=>({}),getAuth=()=>({currentUser:{uid:'fixture'},authStateReady:async()=>{}}),browserLocalPersistence={};
 const setPersistence=async()=>{},onAuthStateChanged=()=>{};
 const doc=(_db,collection,id)=>({collection,id});
 const getDoc=async ref=>{__fixture.planReads?.push(ref.collection+"/"+ref.id);const key=ref.collection+'/'+ref.id,data=structuredClone(__fixture.docs[key]);if(__fixture.readGates[key])await __fixture.readGates[key].promise;if(__fixture.readDelay)await new Promise(r=>setTimeout(r,__fixture.readDelay));if(__fixture.failRead)throw Error('isolated read failure');return {exists:()=>data!==undefined,data:()=>structuredClone(data)};};
 const setDoc=async(ref,data,options)=>{__fixture.writeAttempts++;if(__fixture.writeGate)await __fixture.writeGate.promise;if(__fixture.failWrite)throw Error('isolated write failure');const key=ref.collection+'/'+ref.id;__fixture.writes.push({key,data:structuredClone(data),options});__fixture.docs[key]=options?.merge?{...__fixture.docs[key],...structuredClone(data)}:structuredClone(data);};
+const updateDoc=(ref,data)=>setDoc(ref,data,{merge:true});
 `;
 let html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 html=html.replace(/const firebaseConfig = await stagingConfig[\s\S]*?const fb = initializeApp/,'const firebaseConfig={}; const fb = initializeApp');
