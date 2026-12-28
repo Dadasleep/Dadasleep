@@ -1,0 +1,174 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isConsultant() {
+      return request.auth != null && request.auth.uid == '6YKV92lZuKWGAMZPMppMwPaupuS2';
+    }
+    function guest() {
+      return request.auth != null && request.auth.token.firebase.sign_in_provider == 'anonymous';
+    }
+    function current(d,key) {
+      return get(/databases/$(database)/documents/journeyKeys/$(d.owner)).data.key == key
+        && get(/databases/$(database)/documents/clients/$(d.code)).data.ownerUid == d.owner;
+    }
+    function sessionKey() {
+      return get(/databases/$(database)/documents/journeySessions/$(request.auth.uid)).data.key;
+    }
+    function linked(code,key) {
+      let d = get(/databases/$(database)/documents/journeyInvites/$(key)).data;
+      return d.code == code && d.claimant == request.auth.uid && current(d,key);
+    }
+    function owns(code) {
+      return guest() && linked(code,sessionKey());
+    }
+    function record(id,suffix) {
+      return id.matches('^[A-Z0-9]+_' + suffix + '[0-9]+$') && owns(id.split('_')[0]);
+    }
+    match /journeyKeys/{owner} {
+      allow read, write: if isConsultant();
+    }
+    match /journeyInvites/{key} {
+      allow create, delete: if isConsultant();
+      allow update: if guest() && resource.data.claimant == null
+        && current(resource.data,key)
+        && request.time < resource.data.created + duration.value(24,'h')
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['claimant','claimed'])
+        && request.resource.data.claimant == request.auth.uid
+        && request.resource.data.claimed == request.time;
+      allow get: if guest() && resource.data.claimant == request.auth.uid
+        && sessionKey() == key && current(resource.data,key);
+    }
+    match /journeySessions/{uid} {
+      function claimedNow(key) {
+        let d = get(/databases/$(database)/documents/journeyInvites/$(key)).data;
+        return d.claimant == uid && current(d,key)
+          && request.time < d.claimed + duration.value(60,'s');
+      }
+      allow create: if guest() && uid == request.auth.uid
+        && request.resource.data.keys().hasOnly(['key'])
+        && request.resource.data.key.matches('^[a-f0-9]{64}$')
+        && claimedNow(request.resource.data.key);
+      allow get: if guest() && uid == request.auth.uid;
+      // Retire the session permanently, including during the initial minute.
+      allow update: if guest() && uid == request.auth.uid
+        && request.resource.data.keys().hasOnly(['closed'])
+        && request.resource.data.closed == true;
+    }
+    match /clients/{code} {
+      allow get: if isConsultant() || owns(code);
+      allow list, write: if isConsultant();
+    }
+    match /surveys/{code} {
+      allow get: if isConsultant() || owns(code);
+      allow create, update: if owns(code);
+      allow delete: if isConsultant();
+    }
+    match /sleepData/{id} {
+      allow read, write: if isConsultant() || record(id,'day');
+    }
+    match /followup/{id} {
+      allow read, write: if isConsultant() || record(id,'fu');
+    }
+    match /weekNotes/{id} {
+      allow read: if isConsultant() || record(id,'w');
+      allow write: if isConsultant();
+    }
+    match /consultantNotes/{code} {
+      allow get: if isConsultant() || owns(code);
+      allow write: if isConsultant();
+    }
+    match /planDrafts/{code} {
+      allow read, write: if isConsultant();
+    }
+
+    function activeJourney() {
+      return guest() && linkedClient(sessionKey());
+    }
+    function linkedClient(key) {
+      let d = get(/databases/$(database)/documents/journeyInvites/$(key)).data;
+      return d.claimant == request.auth.uid && current(d,key);
+    }
+    // تقييمات المتجر السابقة
+    match /reviews/{reviewId} {
+      allow read, update, delete: if isConsultant();
+    }
+
+    match /productFeedback/{id} {
+      function validReview(d) {
+        return d.keys().hasOnly(['name','text','product','rating','consent','status','sent'])
+          && d.name is string && d.name.size() > 0 && d.name.size() <= 50
+          && d.text is string && d.text.size() > 0 && d.text.size() <= 600
+          && d.product in ['weaning','sijil']
+          && d.rating is int && d.rating >= 1 && d.rating <= 5
+          && d.consent is bool && d.status == 'pending' && d.sent == request.time;
+      }
+      allow create: if activeJourney() && validReview(request.resource.data);
+      allow read: if isConsultant();
+      allow update: if isConsultant()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+        && (request.resource.data.status == 'hidden'
+          && !existsAfter(/databases/$(database)/documents/productStories/$(id))
+          || request.resource.data.status == 'published' && resource.data.consent == true);
+    }
+
+    match /productStories/{id} {
+      function approved(d) {
+        let source = getAfter(/databases/$(database)/documents/productFeedback/$(id)).data;
+        return source.status == 'published' && source.consent == true
+          && d.keys().hasOnly(['name','text','product','rating'])
+          && d.name == source.name && d.text == source.text
+          && d.rating == source.rating && d.product == source.product;
+      }
+      allow read: if true;
+      allow create, update: if isConsultant() && approved(request.resource.data);
+      allow delete: if isConsultant();
+    }
+
+    match /journeyRequests/{code} {
+      allow get: if isConsultant() || owns(code);
+      allow list, delete: if isConsultant();
+      allow create: if isConsultant() && request.resource.data.done == false
+        && request.resource.data.id.matches('^[A-Za-z0-9]{20}$')
+        && exists(/databases/$(database)/documents/clients/$(code));
+      allow update: if owns(code) && resource.data.done == false
+        && request.resource.data.done == true
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['done'])
+        && getAfter(/databases/$(database)/documents/journeyFeedback/$(resource.data.id)).data.code == code;
+    }
+
+    match /journeyFeedback/{id} {
+      function validFeedback(d) {
+        let path = /databases/$(database)/documents/journeyRequests/$(d.code);
+        return owns(d.code) && get(path).data.id == id && get(path).data.done == false
+          && getAfter(path).data.done == true
+          && d.keys().hasOnly(['code','stars','note','story','alias','consent','status','sent'])
+          && d.stars is int && d.stars >= 1 && d.stars <= 5
+          && d.note is string && d.note.size() <= 1500
+          && d.story is string && d.story.size() <= 1500
+          && d.alias is string && d.alias.size() <= 50 && d.sent == request.time
+          && ((d.consent == false && d.status == 'private' && d.alias == '')
+            || (d.consent == true && d.status == 'pending' && d.story.size() > 0 && d.alias.size() > 0));
+      }
+      allow create: if validFeedback(request.resource.data);
+      allow read, delete: if isConsultant();
+      allow update: if isConsultant() && resource.data.consent == true
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+        && request.resource.data.status in ['published','hidden'];
+    }
+
+    match /journeyStories/{id} {
+      function approvedStory() {
+        let feedback = getAfter(/databases/$(database)/documents/journeyFeedback/$(id)).data;
+        return feedback.consent == true && feedback.status == 'published'
+          && request.resource.data.keys().hasOnly(['story','alias'])
+          && request.resource.data.story == feedback.story
+          && request.resource.data.alias == feedback.alias;
+      }
+      allow read: if true;
+      allow create, update: if isConsultant() && approvedStory();
+      allow delete: if isConsultant();
+    }
+
+    match /{document=**} { allow read, write: if false; }
+  }
+}
