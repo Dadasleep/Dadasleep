@@ -8,6 +8,7 @@ node tests/export.cjs
 test ! -e dist-staging
 mkdir -p dist-staging/assets/images
 cp index.html dist-staging/
+cp assets/exceljs.min.js assets/exceljs.LICENSE.txt dist-staging/assets/
 cp assets/images/*.webp dist-staging/assets/images/
 cp assets/demo-weaning.pdf assets/demo-sijil.pdf dist-staging/assets/
 # Only reviewed dummy PDFs may appear in the public staging build.

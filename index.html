@@ -506,7 +506,17 @@ textarea{resize:vertical;min-height:76px;}
 #sleepWarning{position:fixed;bottom:6px;inset-inline:10px;margin:auto;max-width:540px;background:#fff0d6;color:#703b16;padding:10px;border-radius:12px;font-size:13px;z-index:1200;max-height:18vh;overflow:auto}
 body:has(#sleepWarning:not([hidden])) .sleep-entry{padding-bottom:20vh}
 </style>
-</head>
+<style>
+.case-analysis{background:white;color:#405940;padding:18px;border:0;border-radius:22px;font-size:14px;line-height:1.8;overflow-wrap:anywhere}
+dialog.case-analysis{width:min(440px,94vw);max-height:88dvh;font-family:inherit;font-size:14px;margin:auto}
+.case-analysis::backdrop{background:#22382266}
+.case-analysis form>*{margin:10px 0;min-width:0}
+.case-analysis :is(input,textarea,select){display:block;width:100%;min-width:0;padding:9px;background:#faf8f3;border:1px solid #dfded1;border-radius:12px;color:inherit;font:inherit;font-size:16px}
+.case-analysis button:not(.btn-primary){background:#edf4ed;color:#405940;border:none;border-radius:12px;margin:4px;padding:8px 12px;font:inherit;cursor:pointer}
+.workspace .case-analysis form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.case-analysis strong,.case-analysis small{display:block;margin-top:10px}
+.case-analysis .btn-primary{font-size:14px;margin-top:12px}
+</style></head>
 <body>
 <button id="stageStore" hidden style="position:fixed;bottom:6px;left:6px;z-index:9999;padding:8px;border-radius:12px" onclick="showScreen('landingScreen')">الرئيسية</button>
 <div style="position:fixed;inset:0 0 auto;z-index:99999;background:#674826;color:white;text-align:center;font-size:13px;line-height:28px">نسخة تجريبية · استخدمي بيانات وهمية فقط</div>
@@ -1546,6 +1556,7 @@ async function loginConsultant(){
 }
 async function logout(){
   if(sleepDrafts.size&&!confirm('فيه تعديلات ما تأكد حفظها. تسجيل الخروج قد يفقدها. تبغين تخرجين؟'))return;
+  document.getElementById("caseAnalysis")?.remove();
   clearSleepDrafts();
   $('tab-desk').replaceChildren();
   $('planScreen').replaceChildren();
@@ -3336,6 +3347,7 @@ async function renderClients(){
         <button class="plan-link">خطة طفلي</button>
         <button class="dates-link">المواعيد</button>
         <button class="journey-link">نسخ رسالة الترحيب</button>
+        <button class="analysis-link">تحليل الاستشارة</button>
         <button class="csv-link">تحميل CSV</button>
         <div class="file-manage">
           <button class="archive-link">${archiveMode?'استعادة':'أرشفة'}</button>
@@ -3358,6 +3370,7 @@ async function renderClients(){
   search.oninput();
   el.querySelectorAll('.client-card').forEach((card,i)=>{
     const {code,name}=clients[i],find=selector=>card.querySelector(selector);
+    find('.analysis-link').onclick=()=>editAnalysis(clients[i]);
     const toggle=find('.file-toggle'),actions=find('.file-actions');
     toggle.onclick=()=>{
       actions.hidden=!actions.hidden;
@@ -4186,7 +4199,7 @@ const samples=[
  {type:'المنتجات',text:'أتمنى إضافة صفحات أكثر للسجل.',status:'خاص'}
 ];
 const demoNote='<p class="hint">بيانات وهمية للتجربة فقط · لا دفع أو إرسال أو نشر فعلي</p>';
-const menu=['الاستشارات','إدارة المتجر','التقييمات','جدولي','الإحصائيات'];
+const menu=['الاستشارات','إدارة المتجر','التقييمات','جدولي','الإحصائيات والتحليل'];
 const art=['M21 14A9 9 0 0 1 10 3a9 9 0 1 0 11 11Z M17 3v6m-3-3h6','M4 8h16l1 13H3L4 8ZM9 10V6a3 3 0 0 1 6 0v4','M12 2l3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1Z','M4 5h16v16H4ZM8 3v4m8-4v4M4 10h16M8 15h2m4 0h2','M3 21h18M6 17v-5m6 5V4m6 13V8'];
 const totals=items=>items.filter(o=>o.paid).reduce((n,o)=>n+o.amount,0);
 function deskMetrics(items){
@@ -4201,6 +4214,169 @@ function diaryEvents(c){
  return out;
 }
 let archiveMode=false;
+const caseFields=['المشكلة الأساسية','المشكلات المصاحبة','التدخلات والاستراتيجيات','نتيجة الاستشارة','ملاحظات مهنية'];
+const caseKeys=['primary','other','methods','result','notes'];
+const cleanTerms=a=>[...new Set(a.map(t=>t.trim()).filter(Boolean))];
+async function caseIndex(){
+ const snap=await getDocsFromServer(collection(db,'planDrafts'));
+ return new Map(snap.docs.map(d=>[d.id,d.data().analysis||{}]));
+}
+function choices(rows,i){
+ return cleanTerms(rows.flatMap(r=>i<2?[r.primary||'',...r.other||[]]:[r[caseKeys[i]]||''].flat())).sort((a,b)=>a.localeCompare(b,'ar'));
+}
+function addList(el,terms,id){
+ const list=document.createElement('datalist');
+ list.id=id;
+ for(const t of terms)list.append(new Option(t,t));
+ el.setAttribute('list',id);el.after(list);
+}
+async function editAnalysis(c){
+ if(!adminOK()||c.deleting)return;
+ const session=user,d=document.createElement('dialog');
+ d.id='caseAnalysis';d.className='case-analysis';document.body.append(d);
+ d.innerHTML='<button class="compare-btn">إغلاق</button><h3></h3><small>خاصة بك فقط · اكتبي التصنيفات بدون أسماء أو بيانات تواصل.</small><p role="status">جاري التحميل…</p>';
+ d.querySelector('h3').textContent='تحليل الاستشارة · '+c.name;
+ const message=d.lastChild;
+ let dirty=false;
+ d.oncancel=e=>{if(dirty&&!confirm('إغلاق بدون حفظ التعديلات؟'))e.preventDefault()};
+ d.firstChild.onclick=()=>d.requestClose?d.requestClose():(!dirty||confirm('إغلاق بدون حفظ؟'))&&d.close();
+ d.onclose=()=>d.remove();d.showModal();
+ try{
+  const map=await caseIndex(),values=map.get(c.code)||{},rows=[...map.values()];
+  if(!d.open||!adminOK()||session!==user)return;
+  message.textContent='';
+  const form=document.createElement('form');form.autocomplete='off';
+  d.insertBefore(form,message);
+  const read={};
+  caseFields.forEach((label,i)=>{
+   const key=caseKeys[i],multi=i===1||i===2;
+   const field=document.createElement('div');form.append(field);
+   field.innerHTML='<strong>'+label+'</strong>'+(i===4?'<textarea rows="3"></textarea>':'<input type="text">');
+   const input=field.lastChild;input.name=key;input.maxLength=i===4?3000:180;input.setAttribute('aria-label',label);
+   if(i!==4)addList(input,choices(rows,i),'caseTerms'+i);
+   if(!multi){input.value=values[key]||'';read[key]=()=>input.value.trim();return;}
+   let tags=values[key]||[];
+   const add=document.createElement('button'),chips=document.createElement('div');
+   add.type='button';add.textContent='+ إضافة';field.append(add,chips);
+   read[key]=()=>cleanTerms([...tags,input.value]);
+   function draw(){
+    chips.replaceChildren();
+    for(const t of tags){
+     const b=document.createElement('button');b.type='button';b.textContent=t+' ×';
+     b.onclick=()=>{tags=tags.filter(x=>x!==t);dirty=true;draw()};chips.append(b);
+    }
+   }
+   add.onclick=()=>{tags=read[key]();input.value='';dirty=true;draw();input.focus()};
+   input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();add.click()}};
+   draw();
+  });
+  form.oninput=()=>{dirty=true;message.textContent=''};
+  form.insertAdjacentHTML('beforeend','<button class="btn-primary">حفظ التحليل</button>');
+  form.onsubmit=async e=>{
+   e.preventDefault();if(!adminOK()||session!==user||form.inert)return;
+   const analysis=Object.fromEntries(caseKeys.map(k=>[k,read[k]()]));
+   form.inert=true;message.textContent='جاري الحفظ…';
+   try{
+    const ref=doc(db,'planDrafts',c.code);
+    await runTransaction(db,async tx=>{
+     const client=(await tx.get(doc(db,'clients',c.code))).data();
+     if(!client||client.deleting||client.ownerUid!==c.ownerUid)throw Error();
+     tx.set(ref,{analysis},{merge:true});
+    });
+    dirty=false;message.textContent='تم حفظ التحليل الخاص';
+   }catch{message.textContent='لم يُحفظ التحليل. تحققي من الاتصال وحاولي مجددًا.'}
+   finally{form.inert=false}
+  };
+ }catch{message.textContent='تعذّر تحميل التحليل. أعيدي فتحه عند عودة الاتصال.'}
+}
+function ageAt(birth,date){
+ if(!birth||!date||birth>date)return '';
+ const [y,m,d]=date.split('-').map(Number),[a,b,c]=birth.split('-').map(Number);
+ const months=(y-a)*12+m-b-Number(d<Math.min(c,new Date(Date.UTC(y,m,0)).getUTCDate()));
+ return Number.isFinite(months)?months:'';
+}
+async function caseReport(box){
+ const session=user;
+ const area=document.createElement('section');area.className='case-analysis';box.append(area);
+ area.textContent='جاري تحميل الحالات…';
+ const active=()=>adminOK()&&session===user&&area.isConnected;
+ try{
+  const [clients,map]=await Promise.all([getDocsFromServer(collection(db,'clients')),caseIndex()]);
+  if(!active())return;
+  const births=new Map();
+  const codes=clients.docs.map(d=>d.data()).filter(c=>c.callDate&&!c.deleting).map(c=>c.code);
+  for(let i=0;i<codes.length;i+=10){
+   if(!active())return;
+   await Promise.all(codes.slice(i,i+10).map(async code=>{
+    births.set(code,(await getDocFromServer(doc(db,'surveys',code))).data()?.birthDate);
+   }));
+  }
+  if(!active())return;
+  const rows=clients.docs.map(d=>d.data()).filter(c=>!c.deleting).map(c=>({
+   ...map.get(c.code),age:ageAt(births.get(c.code),c.callDate),date:c.callDate||'',weeks:c.followupWeeks||2
+  }));
+  area.innerHTML='<h3>تحليل الاستشارات</h3><small>يشمل الأرشيف. العمر بالأشهر عند المكالمة، والمدة هي الأسابيع المخصصة للمتابعة.</small><form><label>العمر من<input type="number" min="0"></label><label>إلى<input type="number" min="0"></label><label>شهر المكالمة<input type="month"></label><label>عدد الأسابيع<input type="number" min="1"></label></form><button>مسح الفلاتر</button><p role="status"></p><div class="caseCounts"></div><button class="btn-primary">تصدير النتائج إلى Excel</button><small>بدون حقول الأسماء والتواصل والملاحظات الخاصة.</small>';
+  const form=area.querySelector('form'),download=area.querySelector('.btn-primary');
+  for(const i of [0,2,3]){
+   const label=document.createElement('label'),select=document.createElement('select');
+   label.textContent=i===0?'المشكلة الرئيسية أو المصاحبة':caseFields[i];
+   select.append(new Option('الكل',''));
+   for(const t of choices(rows,i))select.append(new Option(t,t));
+   label.append(select);form.append(label);
+  }
+  let filtered;
+  function draw(){
+   const [min,max,month,weeks,problem,method,result]=Array.from(form.elements,e=>e.value);
+   filtered=rows.filter(r=>(!min&&!max||r.age!==''&&r.age>=Number(min)&&(!max||r.age<=Number(max)))&&
+    r.date.startsWith(month)&&(!weeks||r.weeks==weeks)&&(!problem||choices([r],0).includes(problem))&&
+    (!method||r.methods?.includes(method))&&(!result||r.result===result));
+   area.querySelector('p').textContent='عدد الحالات '+filtered.length+' من '+rows.length+' · بدون نتيجة '+filtered.filter(r=>!r.result).length;
+   const counts=area.querySelector('.caseCounts');counts.replaceChildren();
+   for(const i of [0,2,3]){
+    const tally=new Map();
+    for(const r of filtered)for(const t of choices([r],i))tally.set(t,(tally.get(t)||0)+1);
+    if(!tally.size)continue;
+    const h=document.createElement('strong');h.textContent=i===0?'المشكلات':caseFields[i];counts.append(h);
+    for(const [t,n] of [...tally].sort((a,b)=>b[1]-a[1])){
+     const line=document.createElement('div');line.textContent=t+' · '+n;counts.append(line);
+    }
+   }
+   download.disabled=!filtered.length;
+  }
+  form.oninput=draw;form.onsubmit=e=>e.preventDefault();form.nextSibling.onclick=()=>{form.reset();draw()};draw();
+  download.onclick=async()=>{
+   if(!active())return;
+   download.disabled=true;
+   try{await exportCases(filtered,active)}
+   catch{area.querySelector('p').textContent='تعذّر التصدير. أعيدي المحاولة.'}
+   finally{download.disabled=!filtered.length}
+  };
+ }catch{area.textContent='تعذّر تحميل كل الملفات. أعيدي فتح الإحصائيات عند عودة الاتصال.'}
+}
+async function exportCases(rows,active){
+ if(!window.ExcelJS)await new Promise((resolve,reject)=>{
+  const script=document.createElement('script');script.src='assets/exceljs.min.js';
+  script.onload=resolve;script.onerror=reject;document.head.append(script);
+ });
+ const book=new ExcelJS.Workbook(),sheet=book.addWorksheet('الاستشارات',{views:[{rightToLeft:true,state:'frozen',ySplit:1}]});
+ sheet.columns=['تاريخ المكالمة','العمر بالأشهر','أسابيع المتابعة',...caseFields.slice(0,4)].map((header,i)=>({header,width:i<3?20:38}));
+ for(const r of rows)sheet.addRow([r.date?new Date(r.date+'T00:00:00Z'):null,r.age,r.weeks,r.primary||'',(r.other||[]).join('، '),(r.methods||[]).join('، '),r.result||'']);
+ sheet.getColumn(1).numFmt='yyyy-mm-dd';
+ sheet.autoFilter='A1:G'+sheet.rowCount;
+ sheet.eachRow((row,n)=>{
+  row.height=30;
+  row.eachCell(cell=>{
+   cell.font={name:'Arial',size:12,bold:n===1,color:{argb:n===1?'FFFFFFFF':'FF304B36'}};
+   cell.fill={type:'pattern',pattern:'solid',fgColor:{argb:n===1?'FF507650':n%2?'FFF1F6EF':'FFFFFBF5'}};
+   cell.alignment={wrapText:true,vertical:'middle',horizontal:'right'};
+   row.height=Math.min(400,Math.max(row.height,20*Math.ceil(String(cell.value||'').length/28)));
+  });
+ });
+ const data=await book.xlsx.writeBuffer();
+ if(!active())return;
+ const link=document.createElement('a');link.href=URL.createObjectURL(new Blob([data],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+ link.download='Dada-'+todaySA()+'.xlsx';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+}
 async function openDesk(page=-1){
  if(!adminOK())return;
  const session=user;
@@ -4258,6 +4434,7 @@ async function openDesk(page=-1){
    f.onchange=draw;return draw();
  }
  if(page===4){
+   caseReport(box);
    box.insertAdjacentHTML('beforeend',deskMetrics([[all?.length??'—','ملفات العميلات'],[all?all.length-active.length:'—','مؤرشفة'],[all?active.length:'—','حالية']])+demoNote+deskMetrics([[totals(sampleOrders),'المبيعات بالريال'],[sampleOrders.length,'الطلبات'],[sampleOrders.filter(x=>x.paid).length,'مدفوعة']]));
    return;
  }
