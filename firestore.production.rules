@@ -7,8 +7,11 @@ service cloud.firestore {
     function guest() {
       return request.auth != null && request.auth.token.firebase.sign_in_provider == 'anonymous';
     }
+    function available(code) {
+      return get(/databases/$(database)/documents/clients/$(code)).data.get('deleting',false) == false;
+    }
     function current(d,key) {
-      return get(/databases/$(database)/documents/journeyKeys/$(d.owner)).data.key == key
+      return available(d.code) && get(/databases/$(database)/documents/journeyKeys/$(d.owner)).data.key == key
         && get(/databases/$(database)/documents/clients/$(d.code)).data.ownerUid == d.owner;
     }
     function sessionKey() {
@@ -28,7 +31,9 @@ service cloud.firestore {
       allow read, write: if isConsultant();
     }
     match /journeyInvites/{key} {
-      allow create, delete: if isConsultant();
+      allow create: if isConsultant() && available(request.resource.data.code)
+        && get(/databases/$(database)/documents/clients/$(request.resource.data.code)).data.ownerUid == request.resource.data.owner;
+      allow list, delete: if isConsultant();
       allow update: if guest() && resource.data.claimant == null
         && current(resource.data,key)
         && request.time < resource.data.created + duration.value(24,'h')
@@ -39,6 +44,7 @@ service cloud.firestore {
         && sessionKey() == key && current(resource.data,key);
     }
     match /journeySessions/{uid} {
+      allow delete: if isConsultant();
       function claimedNow(key) {
         let d = get(/databases/$(database)/documents/journeyInvites/$(key)).data;
         return d.claimant == uid && current(d,key)
@@ -56,7 +62,16 @@ service cloud.firestore {
     }
     match /clients/{code} {
       allow get: if isConsultant() || owns(code);
-      allow list, write: if isConsultant();
+      allow list: if isConsultant();
+      allow create: if isConsultant() && request.resource.data.code == code
+        && request.resource.data.ownerUid is string && !request.resource.data.get('deleting',false);
+      allow update: if isConsultant() && request.resource.data.code == code
+        && (request.resource.data.get('ownerUid','') == resource.data.get('ownerUid','')
+            || (resource.data.get('ownerUid','') == '' && request.resource.data.ownerUid is string))
+        && (!resource.data.get('deleting',false) || request.resource.data == resource.data)
+        && (!request.resource.data.get('deleting',false) ||
+            (resource.data.archived == true && request.resource.data.archived == true));
+      allow delete: if isConsultant() && resource.data.archived && resource.data.deleting;
     }
     match /surveys/{code} {
       allow get: if isConsultant() || owns(code);
@@ -64,21 +79,27 @@ service cloud.firestore {
       allow delete: if isConsultant();
     }
     match /sleepData/{id} {
-      allow read, write: if isConsultant() || record(id,'day');
+      allow read, delete: if isConsultant() || record(id,'day');
+      allow create, update: if (isConsultant() && available(id.split('_')[0])) || record(id,'day');
     }
     match /followup/{id} {
-      allow read, write: if isConsultant() || record(id,'fu');
+      allow read, delete: if isConsultant() || record(id,'fu');
+      allow create, update: if (isConsultant() && available(id.split('_')[0])) || record(id,'fu');
     }
     match /weekNotes/{id} {
       allow read: if isConsultant() || record(id,'w');
-      allow write: if isConsultant();
+      allow delete: if isConsultant();
+      allow create, update: if isConsultant() && available(id.split('_')[0]);
     }
     match /consultantNotes/{code} {
       allow get: if isConsultant() || owns(code);
-      allow write: if isConsultant();
+      allow delete: if isConsultant();
+      allow create, update: if isConsultant() && available(code);
     }
     match /planDrafts/{code} {
-      allow read, write: if isConsultant();
+      allow read: if isConsultant();
+      allow delete: if isConsultant();
+      allow create, update: if isConsultant() && available(code);
     }
 
     function activeJourney() {

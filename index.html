@@ -479,6 +479,7 @@ textarea{resize:vertical;min-height:76px;}
 .file-actions:not([hidden]),.file-manage{display:grid;grid-column:1/-1;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;border-top:1px solid #eee9e1;margin-top:10px;padding-top:12px}
 .file-manage{margin-top:4px;padding-top:6px}
 .file-manage button{background:transparent;color:#736353}
+.file-actions button[hidden]{display:none!important}
 .file-manage .delete-link{color:#a34438}
 .file-manage .delete-link:hover{background:#fff1ef}
 @media(max-width:640px){
@@ -501,7 +502,17 @@ textarea{resize:vertical;min-height:76px;}
 #sleepWarning{position:fixed;bottom:6px;inset-inline:10px;margin:auto;max-width:540px;background:#fff0d6;color:#703b16;padding:10px;border-radius:12px;font-size:13px;z-index:1200;max-height:18vh;overflow:auto}
 body:has(#sleepWarning:not([hidden])) .sleep-entry{padding-bottom:20vh}
 </style>
-</head>
+<style>
+.case-analysis{background:white;color:#405940;padding:18px;border:0;border-radius:22px;font-size:14px;line-height:1.8;overflow-wrap:anywhere}
+dialog.case-analysis{width:min(440px,94vw);max-height:88dvh;font-family:inherit;font-size:14px;margin:auto}
+.case-analysis::backdrop{background:#22382266}
+.case-analysis form>*{margin:10px 0;min-width:0}
+.case-analysis :is(input,textarea,select){display:block;width:100%;min-width:0;padding:9px;background:#faf8f3;border:1px solid #dfded1;border-radius:12px;color:inherit;font:inherit;font-size:16px}
+.case-analysis button:not(.btn-primary){background:#edf4ed;color:#405940;border:none;border-radius:12px;margin:4px;padding:8px 12px;font:inherit;cursor:pointer}
+.workspace .case-analysis form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.case-analysis strong,.case-analysis small{display:block;margin-top:10px}
+.case-analysis .btn-primary{font-size:14px;margin-top:12px}
+</style></head>
 <body>
 
 <!-- LOGIN -->
@@ -1137,11 +1148,17 @@ body:has(#sleepWarning:not([hidden])) .sleep-entry{padding-bottom:20vh}
   <div id="tab-clients" class="tab-content">
     <div class="backup-banner">
       <span style="font-size:20px">💾</span>
-      <div class="backup-banner-text">احفظي نسخة احتياطية من كل البيانات</div>
+      <div class="backup-banner-text">تصدير سجلات النوم والمتابعة</div>
       <button class="backup-btn" onclick="exportAllToCSV()">تحميل CSV</button>
     </div>
     <div id="ratingAdmin" style="margin-bottom:12px"></div>
-    <div id="clientTools"><button id="newCase">＋ إضافة عميلة</button><button id="archiveSwitch"></button></div><div id="clientsList"></div>
+    <div id="clientTools"><button id="newCase">＋ إضافة عميلة</button><button id="archiveSwitch"></button></div>
+    <div style="margin:12px 0">
+      <input type="search" id="clientSearch" style="width:100%;font-size:16px" placeholder="بحث باسم الأم أو الطفل أو رقم الملف" aria-label="بحث في الملفات">
+      <small id="clientCount" role="status"></small>
+    </div>
+
+    <div id="clientsList"></div>
   </div>
 </div>
 
@@ -1191,7 +1208,7 @@ body:has(#sleepWarning:not([hidden])) .sleep-entry{padding-bottom:20vh}
 
 <script type="module">
 import { deleteApp, initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
-import { runTransaction, writeBatch, updateDoc, getDocFromServer, serverTimestamp, getFirestore, doc, setDoc, getDoc, collection, getDocs, deleteDoc, addDoc, query, where, orderBy } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+import { runTransaction, getDocsFromServer, documentId, limit, writeBatch, updateDoc, getDocFromServer, serverTimestamp, getFirestore, doc, setDoc, getDoc, collection, getDocs, deleteDoc, addDoc, query, where, orderBy } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 import { signInAnonymously, inMemoryPersistence, getAuth, setPersistence, browserLocalPersistence, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, deleteUser, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
 
 const journeyFragment=location.hash.startsWith('#journey=') ? location.hash.slice(9) : (new URLSearchParams(location.search).has('invite') ? '' : null);
@@ -1274,15 +1291,46 @@ const loadWeekNotes = async(code,week)=>{ try{const s=await getDoc(doc(db,'weekN
 const saveConsNotes = async(code,notes)=> await setDoc(doc(db,'consultantNotes',code),{notes,code,savedAt:new Date().toISOString()},{merge:true});
 const loadConsNotes = async(code)=>{ try{const s=await getDoc(doc(db,'consultantNotes',code));return s.exists()?s.data().notes:'';}catch{return '';}};
 const getClients    = async()=>{ try{const s=await getDocs(collection(db,'clients'));return s.docs.map(d=>d.data());}catch{return[];}};
-const saveClient    = async(code,data)=> await setDoc(doc(db,'clients',code),data);
-const deleteClient  = async(code)=>{
-  await deleteDoc(doc(db,'planDrafts',code));
-  await deleteDoc(doc(db,'clients',code));
-  try{await deleteDoc(doc(db,'surveys',code));}catch{}
-  try{await deleteDoc(doc(db,'consultantNotes',code));}catch{}
-  for(let i=1;i<=7;i++) try{await deleteDoc(doc(db,'sleepData',`${code}_day${i}`));}catch{}
-  for(let i=1;i<=14;i++) try{await deleteDoc(doc(db,'followup',`${code}_fu${i}`));}catch{}
-};
+async function deleteClient(client){
+  const {code,ownerUid,createdAt,name}=client;
+  if(!client.archived || !/^[A-Z0-9]+$/.test(code) || !navigator.onLine)throw Error('invalid');
+  const ref=doc(db,'clients',code);
+  const checked=(work,starting=false)=>runTransaction(db,async tx=>{
+    const live=(await tx.get(ref)).data();
+    if(!adminOK()||!live?.archived||live.code!==code||live.ownerUid!==ownerUid||
+       live.createdAt!==createdAt||live.name!==name||(!starting&&!live.deleting))throw Error('changed');
+    work(tx);
+  });
+  await getDocsFromServer(query(collection(db,'journeyInvites'),where('code','==',code),limit(1)));
+  // Lock the file before enumerating records. Keep it visible for retries until the last commit.
+  await checked(tx=>tx.update(ref,{deleting:true}),true);
+  const drain=async (group,filters,related=()=>[])=>{
+    const q=query(collection(db,group),...filters,limit(100));
+    while(true){
+      const rows=(await getDocsFromServer(q)).docs;
+      if(!rows.length)return;
+      await checked(tx=>{
+        for(const row of rows){
+          for(const child of related(row))tx.delete(child);
+          tx.delete(row.ref);
+        }
+      });
+    }
+  };
+  for(const group of ['sleepData','followup','weekNotes']){
+    await drain(group,[where(documentId(),'>=',code+'_'),where(documentId(),'<',code+'`')]);
+  }
+  await drain('journeyFeedback',[where('code','==',code)],row=>[doc(db,'journeyStories',row.id)]);
+  await drain('journeyInvites',[where('code','==',code)],row=>{
+    const uid=row.data().claimant;
+    return uid?[doc(db,'journeySessions',uid)]:[];
+  });
+  await checked(tx=>{
+    for(const group of ['surveys','consultantNotes','planDrafts','journeyRequests'])tx.delete(doc(db,group,code));
+    if(ownerUid)tx.delete(doc(db,'journeyKeys',ownerUid));
+    tx.delete(ref);
+  });
+}
 
 // UI
 const $=id=>document.getElementById(id);
@@ -1435,13 +1483,14 @@ async function loginConsultant(){
 }
 async function logout(){
   if(sleepDrafts.size&&!confirm('فيه تعديلات ما تأكد حفظها. تسجيل الخروج قد يفقدها. تبغين تخرجين؟'))return;
+  document.getElementById("caseAnalysis")?.remove();
   clearSleepDrafts();
   $('tab-desk').replaceChildren();
   $('planScreen').replaceChildren();
   $('tab-case').replaceChildren();$('datePanel').close();$('datePanel').replaceChildren();
   $('tab-comparison').replaceChildren();
   ratingPanel.close();ratingPanel.replaceChildren();$('ratingAdmin').replaceChildren();$('ratingSlot').replaceChildren();
-  $('clientsList').replaceChildren();
+  $('clientsList').replaceChildren();$('clientSearch').value='';$('clientSearch').oninput=null;$('clientCount').textContent='';
   $('consultantNavTab').style.display='none';
   $('addClientTab').style.display='none';
   $('tab-comparison').request=null;
@@ -1611,6 +1660,7 @@ function updateSurveyControls(){
 }
 async function startSurvey(){
   const profileUser=user,code=profileUser?.code;if(!code||surveySavePending)return;
+  if(currentProfile(surveyDraft)&&surveyDraft.dirty){showScreen('surveyScreen');return;}
   clearTimeout(surveyDraft?.timer);surveyDraft=null;
   $('profileState').textContent='جاري التحميل…';
   const version=++surveyLoadVersion;surveyLoadedCode=null;surveyLoadedUser=null;surveyInitialValues=null;surveyLoading=true;
@@ -1640,11 +1690,23 @@ function renderProgress(){
   $('surveyProgress').innerHTML=list.map((_,i)=>`<div class="progress-dot ${i===surveySection?'active':i<done?'done':''}"></div>`).join('');
   $('surveyPercent').textContent=`القسم ${surveySection+1} من ${list.length} · أنجزتِ ${Math.round(100*done/list.length)}٪ من الأقسام`;
 }
+function offlineProfile(){
+  $('profileState').textContent='الاتصال مقطوع. لا تغلقين الصفحة، بنحفظ إجاباتك عند عودة الاتصال.';
+}
+window.addEventListener('offline',()=>{
+  if(currentProfile(surveyDraft)&&(surveyDraft.dirty||surveySavePending))offlineProfile();
+});
+window.addEventListener('online',()=>{
+  if(!currentProfile(surveyDraft))return;
+  if(surveySavePending||surveyDraft.pending)$('profileState').textContent='بانتظار تأكيد الحفظ…';
+  else if(surveyDraft.dirty)flushProfile(surveyDraft);
+});
 async function flushProfile(d){
   if(!currentProfile(d))return false;
   clearTimeout(d.timer);
   if(d.pending)return d.pending;
   if(!d.dirty)return true;
+  if(!navigator.onLine){offlineProfile();return false;}
   d.pending=(async()=>{
     while(currentProfile(d)&&d.dirty){
       const values=collectSurvey(),rev=d.rev;
@@ -1668,6 +1730,7 @@ function queueProfile(){
   const d=surveyDraft;
   if(!currentProfile(d)||surveyLoading||surveySavePending)return;
   d.dirty=true;d.rev++;
+  if(!navigator.onLine){clearTimeout(d.timer);offlineProfile();return;}
   $('profileState').textContent='بانتظار الحفظ…';
   clearTimeout(d.timer);d.timer=setTimeout(()=>flushProfile(d),700);
 }
@@ -1675,7 +1738,7 @@ $('surveyScreen').addEventListener('input',queueProfile);
 $('surveyScreen').addEventListener('change',queueProfile);
 $('surveyScreen').addEventListener('click',e=>{if(e.target.closest('.radio-option'))queueProfile();});
 window.addEventListener('beforeunload',e=>{
-  if(currentProfile(surveyDraft)&&surveyDraft.dirty){e.preventDefault();e.returnValue='';}
+  if(currentProfile(surveyDraft)&&(surveyDraft.dirty||surveySavePending)){e.preventDefault();e.returnValue='';}
 });
 document.addEventListener('visibilitychange',()=>{
   if(document.hidden&&surveyDraft?.dirty)flushProfile(surveyDraft);
@@ -1734,6 +1797,11 @@ async function submitSurvey(){
   if(surveyLoading||!user?.code||surveyLoadedCode!==user.code||surveyLoadedUser!==user){alert('يرجى تحميل ملف الطفل قبل الحفظ');return;}
   const profileUser=user,code=profileUser.code,version=surveyLoadVersion,values=collectSurvey();
   const draft=surveyDraft;
+  if(!navigator.onLine){
+    queueProfile();
+    alert('خليكِ في الصفحة حتى يرجع الاتصال، ثم اضغطي إرسال مرة ثانية.');
+    return;
+  }
   clearTimeout(draft.timer);
   surveySavePending=true;updateSurveyControls();
   try{
@@ -1933,7 +2001,7 @@ async function addFollowupWeek(){
   const clients=await getClients();
   const client=clients.find(c=>c.code===code);
   if(client){
-    await setDoc(doc(db,'clients',code),{followupWeeks:newWeeks},{merge:true});
+    await updateDoc(doc(db,'clients',code),{followupWeeks:newWeeks});
   } else {
   }
   currentFollowupWeeks=newWeeks;
@@ -2026,6 +2094,12 @@ function blockPaper(b,i,plan){
     ${b.key==='schedule'&&b.items.length?'<small>الأوقات تقريبية ونعدّلها حسب استجابة طفلك وظروف يومكم.</small>':''}</section>`;
 }
 let dirtyPlan=null;
+window.addEventListener('online',()=>{
+  if(dirtyPlan?.isConnected)dirtyPlan.resumeSave();
+});
+window.addEventListener('offline',()=>{
+  if(dirtyPlan?.isConnected)dirtyPlan.showOffline();
+});
 window.addEventListener('beforeunload',event=>{
   if(dirtyPlan?.isConnected){event.preventDefault();event.returnValue='';}
 });
@@ -2137,8 +2211,20 @@ async function openPlan(client){
   const info=editor.querySelector('.draft-info span'),back=panel.querySelector('.store-back-btn');
   info.textContent=privateDraft?'تم تحميل مسودتك الخاصة':'مسودة جديدة';
   let version=0,written=0,timer,pending;
+  editor.resumeSave=flush;
+  editor.showOffline=()=>{info.textContent='انقطع الاتصال. خلي الصفحة مفتوحة عشان نحفظ المسودة تلقائيًا عند عودته.';};
+  const fingerprint=p=>JSON.stringify([p.child,p.mom,p.age,visibleBlocks(p)],(k,v)=>
+    v && typeof v==='object' && !Array.isArray(v)
+      ? Object.fromEntries(Object.keys(v).sort().map(key=>[key,v[key]])) : v);
+  let shared=saved?fingerprint(saved):null;
+  function showVisibility(){
+    status.textContent=!shared?'مسودة خاصة، ما شاركتيها مع الأم بعد.':
+      shared===fingerprint(model)?'هذه النسخة ظاهرة للأم.':'تعديلاتك خاصة. الأم تشوف النسخة السابقة حتى تشاركين الخطة من جديد.';
+  }
+  showVisibility();
   async function flush(){
     clearTimeout(timer);
+    if(!navigator.onLine){editor.showOffline();return false;}
     if(pending)return pending;
     if(!version)version++;
     pending=(async()=>{
@@ -2165,7 +2251,8 @@ async function openPlan(client){
     version++;
     dirtyPlan=editor;
     info.textContent='تغييرات بانتظار الحفظ';
-    status.textContent='';
+    showVisibility();
+    if(!navigator.onLine)editor.showOffline();
     clearTimeout(timer);
     timer=setTimeout(flush,800);
     refresh();
@@ -2270,11 +2357,14 @@ async function openPlan(client){
   };
   draw();
   share.onclick=async()=>{
+    if(!navigator.onLine){status.textContent='اتصلي بالإنترنت ثم اضغطي مشاركة من جديد.';return;}
     const plan={child:model.child,mom:model.mom,age:model.age,blocks:visibleBlocks(model),updated:new Date().toISOString()};
     if(!plan.blocks.length||!confirm('مشاركة الخطة مع '+client.name+'؟'))return;
     editor.inert=true;
     back.disabled=true;
-    if(await flush())await sharePart(session,code,'plan',plan,share,status);
+    if(await flush() && navigator.onLine){
+      if(await sharePart(session,code,'plan',plan,share,status))shared=fingerprint(plan);
+    }
     else status.textContent='لم تتم المشاركة. احفظي المسودة أولًا.';
     back.disabled=false;
     editor.inert=false;
@@ -2943,7 +3033,7 @@ async function editDates(client){
     if(user!==session||!validDates(dates,client.days||5))return;
     save.disabled=true;
     try{
-      await setDoc(doc(db,'clients',client.code),dates,{merge:true});
+      await updateDoc(doc(db,'clients',client.code),dates);
       if(session!==user)return;
       if(viewingClient?.code===client.code)Object.assign(viewingClient,dates);
       box.close();if(desk.classList.contains('active'))await openDesk(3);else await renderClients();
@@ -3094,16 +3184,33 @@ async function redeemJourney(key,progress=()=>{}){
   }finally{claimingJourney=false;}
 }
 
+// Staging only. No existing file or user-supplied identifier is accepted.
 async function renderClients(){
   const el=$('clientsList');if(!el)return;
   el.innerHTML='<div class="empty-state"><div class="empty-icon">⏳</div><div class="empty-text">جاري التحميل…</div></div>';
   const session=user;
-  const clients=(await getClients()).filter(c=>!!c.archived===archiveMode);
+  const archived=archiveMode;
+  const search=$('clientSearch'),count=$('clientCount');
+  search.value='';search.oninput=null;count.textContent='';
+  const ticket=el.ticket={};
+  let clients;
+  try{
+    clients=(await getDocsFromServer(collection(db,'clients'))).docs.map(row=>row.data()).filter(c=>!!c.archived===archived);
+  }catch{
+    if(el.ticket===ticket)el.textContent='تعذّر تحميل الملفات. تأكدي من الاتصال وأعيدي فتح القسم.';
+    return;
+  }
+  if(el.ticket!==ticket||archiveMode!==archived)return;
   if(!adminOK()||session!==user)return;
   $('newCase').onclick=openAddClientModal;
   $('archiveSwitch').textContent=archiveMode?'عرض العميلات الحاليات':'عرض الأرشيف';
   $('archiveSwitch').onclick=()=>{archiveMode=!archiveMode;renderClients()};
-  if(!clients.length){el.innerHTML='<div class="empty-state"><div class="empty-icon">👶</div><div class="empty-text">لا توجد عميلات بعد</div></div>';return;}
+  let canRemove=false;
+  if(archived&&clients.length){
+    try{await getDocsFromServer(query(collection(db,'journeyInvites'),where('code','==',clients[0].code),limit(1)));canRemove=true}catch{}
+    if(!adminOK()||session!==user||el.ticket!==ticket)return;
+  }
+  if(!clients.length){el.innerHTML='<div class="empty-state"><div class="empty-icon">👶</div><div class="empty-text">'+(archived?'الأرشيف فارغ':'لا توجد عميلات بعد')+'</div></div>';return;}
   el.innerHTML=clients.map((c,i)=>`
     <div class="client-card">
       <button class="file-name" title="فتح مفكرة النوم">
@@ -3120,15 +3227,30 @@ async function renderClients(){
         <button class="plan-link">خطة طفلي</button>
         <button class="dates-link">المواعيد</button>
         <button class="journey-link">نسخ رسالة الترحيب</button>
+        <button class="analysis-link">تحليل الاستشارة</button>
         <button class="csv-link">تحميل CSV</button>
         <button class="request-rating" style="grid-column:1/-1">طلب تقييم التجربة</button><div class="file-manage">
           <button class="archive-link">${archiveMode?'استعادة':'أرشفة'}</button>
-          <button class="delete-link">حذف الملف</button>
+          ${c.archived&&canRemove?'<button class="delete-link">'+(c.deleting?'متابعة الحذف':'حذف نهائي')+'</button>':''}
         </div>
       </div>
     </div>`).join('');
+  const normalize=value=>String(value||'').normalize('NFKD').replace(/[\u064b-\u065fـ]/g,'').replace(/ى/g,'ي').toLowerCase().trim();
+  const cards=el.querySelectorAll('.client-card');
+  search.oninput=()=>{
+    const term=normalize(search.value);
+    let hits=0;
+    cards.forEach((card,i)=>{
+      const c=clients[i],show=[c.name,c.childName,c.code].some(v=>normalize(v).includes(term));
+      card.style.display=show?'':'none';
+      if(show)hits++;
+    });
+    count.textContent=hits?'عدد الملفات · '+hits:'ما لقينا ملف بهذا الاسم أو الرقم';
+  };
+  search.oninput();
   el.querySelectorAll('.client-card').forEach((card,i)=>{
     const {code,name}=clients[i],find=selector=>card.querySelector(selector);
+    find('.analysis-link').onclick=()=>editAnalysis(clients[i]);
     const toggle=find('.file-toggle'),actions=find('.file-actions');
     toggle.onclick=()=>{
       actions.hidden=!actions.hidden;
@@ -3139,11 +3261,27 @@ async function renderClients(){
     find('.profile-link').onclick=()=>viewSurveyAsync(code,name);
     find('.follow-link').onclick=()=>viewClientFollowup(code,name);
     find('.csv-link').onclick=()=>exportClientCSV(code,name);
-    find('.delete-link').onclick=()=>confirmDeleteAsync(code,name);
+    const remove=find('.delete-link');
+    if(remove)remove.onclick=()=>confirmDeleteAsync(clients[i],remove);
+    if(clients[i].deleting){
+      find('.file-name').disabled=true;
+      find('.file-toggle').textContent='حذف معلّق';
+      actions.querySelectorAll('button:not(.delete-link)').forEach(b=>b.hidden=true);
+      actions.hidden=false;
+      toggle.setAttribute('aria-expanded','true');
+    }
   });
   el.querySelectorAll('.archive-link').forEach((btn,i)=>btn.onclick=async()=>{
-    if(!adminOK()||!confirm(archiveMode?'استعادة الملف؟':'نقل الملف للأرشيف دون حذف بياناته؟'))return;
-    try{await updateDoc(doc(db,'clients',clients[i].code),{archived:!archiveMode});await renderClients()}
+    if(!adminOK()||clients[i].deleting||!confirm(archiveMode?'استعادة الملف؟':'نقل الملف للأرشيف؟ تبقى البيانات محفوظة ويستمر وصول الأم.'))return;
+    try{
+      const c=clients[i],ref=doc(db,'clients',c.code);
+      await runTransaction(db,async tx=>{
+        const live=(await tx.get(ref)).data();
+        if(!adminOK()||!live||live.deleting||live.ownerUid!==c.ownerUid||live.createdAt!==c.createdAt||!!live.archived!==archived)throw Error('changed');
+        tx.update(ref,{archived:!archived});
+      });
+      await renderClients();
+    }
     catch{alert('تعذّر تحديث الملف')}
   });
   el.querySelectorAll('.journey-link').forEach((btn,i)=>{
@@ -3207,14 +3345,27 @@ async function viewSurveyAsync(code,name){
   showTab('log');
 }
 
-async function confirmDeleteAsync(code,name){
-  if(!confirm(`هل أنتِ متأكدة من حذف "${name}"؟`))return;
-  await deleteClient(code);if(viewingClient?.code===code)viewingClient=null;await renderClients();
+async function confirmDeleteAsync(client,btn){
+  if(!adminOK()||!client.archived||btn.disabled)return;
+  if(!navigator.onLine)return alert('تأكدي من الاتصال بالإنترنت قبل الحذف.');
+  const {code,name}=client;
+  if(prompt('حذف نهائي لملف '+name+'؟\nسيُحذف ملف الطفل والمفكرة وكل أسابيع المتابعة والخطط والمسودات والدعوات وتقييم الاستشارة المرتبط به. لا يمكن التراجع.\nللتأكيد اكتبي رقم الملف '+code)?.trim().toUpperCase()!==code)return;
+  btn.disabled=true;
+  btn.textContent='جارٍ الحذف…';
+  try{
+    await deleteClient(client);
+    if(viewingClient?.code===code)viewingClient=null;
+    alert('تم حذف ملف الاستشارة وسجلاته.');
+  }catch{
+    alert('لم يتأكد اكتمال الحذف. افتحي الأرشيف عند عودة الاتصال واختاري متابعة الحذف إذا ظهر الملف.');
+  }finally{
+    btn.disabled=false;
+    if(adminOK())await renderClients();
+  }
 }
-
 // EXPORT CSV
 function downloadCSV(rows,filename){
-  const csv=rows.map(r=>r.map(c=>`"${String(c).replace(/"/g,'""')}"`).join(',')).join('\n');
+  const csv=rows.map(r=>r.map(c=>`"${String(c).replace(/^\s*[=+@-]/,m=>"'"+m).replace(/"/g,'""')}"`).join(',')).join('\n');
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\uFEFF'+csv],{type:'text/csv;charset=utf-8;'}));a.download=filename;a.click();
 }
 function csvHeader(){return['الاسم','الكود','النوع','اليوم','وقت الاستيقاظ','ق1 بداية','ق1 نهاية','ق1 مدة(د)','ق1 استغراق(د)','ق2 بداية','ق2 نهاية','ق2 مدة(د)','ق2 استغراق(د)','ق3 بداية','ق3 نهاية','ق3 مدة(د)','ق3 استغراق(د)','إجمالي نوم النهار(د)','بداية الروتين','وقت النوم','مكان النوم','استغراق النوم(د)','عدد الاستيقاظات','أوقات الاستيقاظ','ماذا حدث','ملاحظات','صباح اليوم التالي','دقائق اليقظة','بدون قيلولات'];}
@@ -3222,46 +3373,50 @@ function dataToRow(name,code,type,day,data){
   const {total:nm,durations}=napInfo(data);
   return [name,code,type,`اليوم ${day}`,data.wakeTime||'',data.nap1Start||'',data.nap1End||'',durations[0]??'',data.nap1Onset||'',data.nap2Start||'',data.nap2End||'',durations[1]??'',data.nap2Onset||'',data.nap3Start||'',data.nap3End||'',durations[2]??'',data.nap3Onset||'',nm??'',data.routineStart||'',data.bedtime||'',data.sleepLocation||'',data.sleepDuration||'',data.nightWakings??'',data.wakingTimes||'',data.wakingDetails||'',data.extraNotes||'',data.nextMorning||'',data.awakeMinutes??'',data.noNaps?'نعم':''];
 }
+async function exportDays(rows,name,code){
+  if(!adminOK()||!/^[A-Z0-9]+$/.test(code))throw Error('session');
+  for(const [group,suffix] of [['sleepData','day'],['followup','fu']]){
+    const prefix=code+'_'+suffix;
+    const snap=await getDocsFromServer(query(collection(db,group),where(documentId(),'>=',prefix),where(documentId(),'<',prefix+':')));
+    const days=snap.docs.map(r=>({number:r.id.slice(prefix.length),data:r.data()}))
+      .filter(r=>/^[1-9][0-9]*$/.test(r.number)).sort((a,b)=>a.number-b.number);
+    for(const {number,data} of days){
+      const day=Number(number);
+      rows.push(dataToRow(name,code,suffix==='day'?'مفكرة':'متابعة أ'+Math.ceil(day/7),day,data));
+    }
+  }
+}
 async function exportClientCSV(code,name){
-  const rows=[csvHeader()];
-  // Get actual client days from clients list
-  const allClients=await getClients();
-  const client=allClients.find(c=>c.code===code);
-  const clientDays=client?.days||5;
-  // Diary data
-  for(let d=1;d<=clientDays;d++){
-    const data=await loadData(code,d);
-    if(data && Object.keys(data).length>3) rows.push(dataToRow(name,code,'مفكرة',d,data));
-  }
-  // Followup data
-  for(let d=1;d<=14;d++){
-    const data=await loadFollowup(code,d);
-    if(data && Object.keys(data).length>3) rows.push(dataToRow(name,code,d<=7?'متابعة أ1':'متابعة أ2',d,data));
-  }
-  // Add survey data as first row
-  const survey=await loadSurvey(code);
-  if(survey){
-    const surveyRow=[name,code,'استبيان','',
-      survey.momName||'',survey.phone||'',survey.babyName||'',survey.birthDate||'',
-      survey.sleepPlace||'',survey.sleepHow||'',survey.nightWakings||'',
-      survey.feeding||'',survey.problems||'',survey.goal||'','','','','','','','','','','','',''
-    ];
-    rows.splice(1,0,surveyRow);
-  }
-  if(rows.length<=1){alert('لا توجد بيانات محفوظة لهذه العميلة');return;}
-  downloadCSV(rows,`${name}_${code}.csv`);
+  const session=user;
+  try{
+    const rows=[csvHeader()];
+    await exportDays(rows,name,code);
+    const survey=(await getDocFromServer(doc(db,'surveys',code))).data();
+    if(survey){
+      const fields=['momName','phone','babyName','birthDate','sleepPlace','sleepHow','nightWakings','feeding','problems','goal'];
+      const labels=['اسم الأم','الهاتف','اسم الطفل','الميلاد','مكان النوم','طريقة النوم','الاستيقاظ الليلي','الرضاعة','الصعوبات','الهدف'];
+      const n=rows[0].length;
+      rows[0].push(...labels);
+      for(const row of rows.slice(1))row.push(...fields.map(()=>''));
+      rows.splice(1,0,[name,code,'استبيان',...Array(n-3).fill(''),...fields.map(k=>survey[k]??'')]);
+    }
+    if(session!==user||!adminOK())return;
+    if(rows.length<=1)return alert('لا توجد بيانات محفوظة لهذه العميلة');
+    downloadCSV(rows,`${name}_${code}.csv`);
+  }catch{alert('تعذّر قراءة السجلات. لم يتم تنزيل ملف ناقص. حاولي مجددًا.')}
 }
 async function exportAllToCSV(){
+  if(!adminOK())return;
+  const session=user;
   const btn=document.querySelector('.backup-btn');btn.textContent='⏳';btn.disabled=true;
   try{
-    const clients=await getClients();if(!clients.length){alert('لا توجد عميلات');return;}
+    const clients=(await getDocsFromServer(collection(db,'clients'))).docs.map(r=>r.data()).filter(c=>!c.deleting);
     const rows=[csvHeader()];
-    for(const c of clients){
-      for(let d=1;d<=(c.days||5);d++){const data=await loadData(c.code,d);if(data&&Object.keys(data).length>3)rows.push(dataToRow(c.name,c.code,'مفكرة',d,data));}
-      for(let d=1;d<=14;d++){const data=await loadFollowup(c.code,d);if(data&&Object.keys(data).length>3)rows.push(dataToRow(c.name,c.code,d<=7?'متابعة أ1':'متابعة أ2',d,data));}
-    }
-    downloadCSV(rows,`DaDa_كل_البيانات_${new Date().toLocaleDateString('ar')}.csv`);
-  }catch{alert('حدث خطأ');}
+    for(const c of clients)await exportDays(rows,c.name,c.code);
+    if(session!==user||!adminOK())return;
+    if(rows.length===1)return alert('لا توجد سجلات نوم أو متابعة للتصدير');
+    downloadCSV(rows,`DaDa_النوم_والمتابعة_${new Date().toISOString().slice(0,10)}.csv`);
+  }catch{alert('تعذّر قراءة السجلات. لم يتم تنزيل ملف ناقص. حاولي مجددًا.')}
   finally{btn.textContent='تحميل CSV';btn.disabled=false;}
 }
 
@@ -3307,7 +3462,7 @@ async function addClient(){
     if(existing.exists()){showAlert(al,'حدث تعارض بالكود، أعيدي فتح النافذة لتوليد كود جديد');return;}
     const ownerUid=crypto.randomUUID();
     const ref=doc(db,'clients',code);
-    await runTransaction(db, async tx=>{
+    await runTransaction(db,async tx=>{
       if((await tx.get(ref)).exists())throw Error('duplicate');
       tx.set(ref,{ownerUid,name,childName,code,days,...dates,followupWeeks:2,createdAt:new Date().toISOString()});
     });
@@ -3924,7 +4079,7 @@ const sampleOrders=['نورة','سارة','ريم','هند','منى','دلال',
     amount:parseFloat(STORE_PRODUCTS[product].priceNew),paid:! [2,5].includes(i),sent:![0,2,5].includes(i)};
 });
 const demoNote='<p class="hint">بيانات وهمية للتجربة فقط · لا دفع أو إرسال أو نشر فعلي</p>';
-const menu=['الاستشارات','إدارة المتجر','التقييمات','جدولي','الإحصائيات'];
+const menu=['الاستشارات','إدارة المتجر','التقييمات','جدولي','الإحصائيات والتحليل'];
 const art=['M21 14A9 9 0 0 1 10 3a9 9 0 1 0 11 11Z M17 3v6m-3-3h6','M4 8h16l1 13H3L4 8ZM9 10V6a3 3 0 0 1 6 0v4','M12 2l3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1Z','M4 5h16v16H4ZM8 3v4m8-4v4M4 10h16M8 15h2m4 0h2','M3 21h18M6 17v-5m6 5V4m6 13V8'];
 const totals=items=>items.filter(o=>o.paid).reduce((n,o)=>n+o.amount,0);
 function deskMetrics(items){
@@ -3939,6 +4094,169 @@ function diaryEvents(c){
  return out;
 }
 let archiveMode=false;
+const caseFields=['المشكلة الأساسية','المشكلات المصاحبة','التدخلات والاستراتيجيات','نتيجة الاستشارة','ملاحظات مهنية'];
+const caseKeys=['primary','other','methods','result','notes'];
+const cleanTerms=a=>[...new Set(a.map(t=>t.trim()).filter(Boolean))];
+async function caseIndex(){
+ const snap=await getDocsFromServer(collection(db,'planDrafts'));
+ return new Map(snap.docs.map(d=>[d.id,d.data().analysis||{}]));
+}
+function choices(rows,i){
+ return cleanTerms(rows.flatMap(r=>i<2?[r.primary||'',...r.other||[]]:[r[caseKeys[i]]||''].flat())).sort((a,b)=>a.localeCompare(b,'ar'));
+}
+function addList(el,terms,id){
+ const list=document.createElement('datalist');
+ list.id=id;
+ for(const t of terms)list.append(new Option(t,t));
+ el.setAttribute('list',id);el.after(list);
+}
+async function editAnalysis(c){
+ if(!adminOK()||c.deleting)return;
+ const session=user,d=document.createElement('dialog');
+ d.id='caseAnalysis';d.className='case-analysis';document.body.append(d);
+ d.innerHTML='<button class="compare-btn">إغلاق</button><h3></h3><small>خاصة بك فقط · اكتبي التصنيفات بدون أسماء أو بيانات تواصل.</small><p role="status">جاري التحميل…</p>';
+ d.querySelector('h3').textContent='تحليل الاستشارة · '+c.name;
+ const message=d.lastChild;
+ let dirty=false;
+ d.oncancel=e=>{if(dirty&&!confirm('إغلاق بدون حفظ التعديلات؟'))e.preventDefault()};
+ d.firstChild.onclick=()=>d.requestClose?d.requestClose():(!dirty||confirm('إغلاق بدون حفظ؟'))&&d.close();
+ d.onclose=()=>d.remove();d.showModal();
+ try{
+  const map=await caseIndex(),values=map.get(c.code)||{},rows=[...map.values()];
+  if(!d.open||!adminOK()||session!==user)return;
+  message.textContent='';
+  const form=document.createElement('form');form.autocomplete='off';
+  d.insertBefore(form,message);
+  const read={};
+  caseFields.forEach((label,i)=>{
+   const key=caseKeys[i],multi=i===1||i===2;
+   const field=document.createElement('div');form.append(field);
+   field.innerHTML='<strong>'+label+'</strong>'+(i===4?'<textarea rows="3"></textarea>':'<input type="text">');
+   const input=field.lastChild;input.name=key;input.maxLength=i===4?3000:180;input.setAttribute('aria-label',label);
+   if(i!==4)addList(input,choices(rows,i),'caseTerms'+i);
+   if(!multi){input.value=values[key]||'';read[key]=()=>input.value.trim();return;}
+   let tags=values[key]||[];
+   const add=document.createElement('button'),chips=document.createElement('div');
+   add.type='button';add.textContent='+ إضافة';field.append(add,chips);
+   read[key]=()=>cleanTerms([...tags,input.value]);
+   function draw(){
+    chips.replaceChildren();
+    for(const t of tags){
+     const b=document.createElement('button');b.type='button';b.textContent=t+' ×';
+     b.onclick=()=>{tags=tags.filter(x=>x!==t);dirty=true;draw()};chips.append(b);
+    }
+   }
+   add.onclick=()=>{tags=read[key]();input.value='';dirty=true;draw();input.focus()};
+   input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();add.click()}};
+   draw();
+  });
+  form.oninput=()=>{dirty=true;message.textContent=''};
+  form.insertAdjacentHTML('beforeend','<button class="btn-primary">حفظ التحليل</button>');
+  form.onsubmit=async e=>{
+   e.preventDefault();if(!adminOK()||session!==user||form.inert)return;
+   const analysis=Object.fromEntries(caseKeys.map(k=>[k,read[k]()]));
+   form.inert=true;message.textContent='جاري الحفظ…';
+   try{
+    const ref=doc(db,'planDrafts',c.code);
+    await runTransaction(db,async tx=>{
+     const client=(await tx.get(doc(db,'clients',c.code))).data();
+     if(!client||client.deleting||client.ownerUid!==c.ownerUid)throw Error();
+     tx.set(ref,{analysis},{merge:true});
+    });
+    dirty=false;message.textContent='تم حفظ التحليل الخاص';
+   }catch{message.textContent='لم يُحفظ التحليل. تحققي من الاتصال وحاولي مجددًا.'}
+   finally{form.inert=false}
+  };
+ }catch{message.textContent='تعذّر تحميل التحليل. أعيدي فتحه عند عودة الاتصال.'}
+}
+function ageAt(birth,date){
+ if(!birth||!date||birth>date)return '';
+ const [y,m,d]=date.split('-').map(Number),[a,b,c]=birth.split('-').map(Number);
+ const months=(y-a)*12+m-b-Number(d<Math.min(c,new Date(Date.UTC(y,m,0)).getUTCDate()));
+ return Number.isFinite(months)?months:'';
+}
+async function caseReport(box){
+ const session=user;
+ const area=document.createElement('section');area.className='case-analysis';box.append(area);
+ area.textContent='جاري تحميل الحالات…';
+ const active=()=>adminOK()&&session===user&&area.isConnected;
+ try{
+  const [clients,map]=await Promise.all([getDocsFromServer(collection(db,'clients')),caseIndex()]);
+  if(!active())return;
+  const births=new Map();
+  const codes=clients.docs.map(d=>d.data()).filter(c=>c.callDate&&!c.deleting).map(c=>c.code);
+  for(let i=0;i<codes.length;i+=10){
+   if(!active())return;
+   await Promise.all(codes.slice(i,i+10).map(async code=>{
+    births.set(code,(await getDocFromServer(doc(db,'surveys',code))).data()?.birthDate);
+   }));
+  }
+  if(!active())return;
+  const rows=clients.docs.map(d=>d.data()).filter(c=>!c.deleting).map(c=>({
+   ...map.get(c.code),age:ageAt(births.get(c.code),c.callDate),date:c.callDate||'',weeks:c.followupWeeks||2
+  }));
+  area.innerHTML='<h3>تحليل الاستشارات</h3><small>يشمل الأرشيف. العمر بالأشهر عند المكالمة، والمدة هي الأسابيع المخصصة للمتابعة.</small><form><label>العمر من<input type="number" min="0"></label><label>إلى<input type="number" min="0"></label><label>شهر المكالمة<input type="month"></label><label>عدد الأسابيع<input type="number" min="1"></label></form><button>مسح الفلاتر</button><p role="status"></p><div class="caseCounts"></div><button class="btn-primary">تصدير النتائج إلى Excel</button><small>بدون حقول الأسماء والتواصل والملاحظات الخاصة.</small>';
+  const form=area.querySelector('form'),download=area.querySelector('.btn-primary');
+  for(const i of [0,2,3]){
+   const label=document.createElement('label'),select=document.createElement('select');
+   label.textContent=i===0?'المشكلة الرئيسية أو المصاحبة':caseFields[i];
+   select.append(new Option('الكل',''));
+   for(const t of choices(rows,i))select.append(new Option(t,t));
+   label.append(select);form.append(label);
+  }
+  let filtered;
+  function draw(){
+   const [min,max,month,weeks,problem,method,result]=Array.from(form.elements,e=>e.value);
+   filtered=rows.filter(r=>(!min&&!max||r.age!==''&&r.age>=Number(min)&&(!max||r.age<=Number(max)))&&
+    r.date.startsWith(month)&&(!weeks||r.weeks==weeks)&&(!problem||choices([r],0).includes(problem))&&
+    (!method||r.methods?.includes(method))&&(!result||r.result===result));
+   area.querySelector('p').textContent='عدد الحالات '+filtered.length+' من '+rows.length+' · بدون نتيجة '+filtered.filter(r=>!r.result).length;
+   const counts=area.querySelector('.caseCounts');counts.replaceChildren();
+   for(const i of [0,2,3]){
+    const tally=new Map();
+    for(const r of filtered)for(const t of choices([r],i))tally.set(t,(tally.get(t)||0)+1);
+    if(!tally.size)continue;
+    const h=document.createElement('strong');h.textContent=i===0?'المشكلات':caseFields[i];counts.append(h);
+    for(const [t,n] of [...tally].sort((a,b)=>b[1]-a[1])){
+     const line=document.createElement('div');line.textContent=t+' · '+n;counts.append(line);
+    }
+   }
+   download.disabled=!filtered.length;
+  }
+  form.oninput=draw;form.onsubmit=e=>e.preventDefault();form.nextSibling.onclick=()=>{form.reset();draw()};draw();
+  download.onclick=async()=>{
+   if(!active())return;
+   download.disabled=true;
+   try{await exportCases(filtered,active)}
+   catch{area.querySelector('p').textContent='تعذّر التصدير. أعيدي المحاولة.'}
+   finally{download.disabled=!filtered.length}
+  };
+ }catch{area.textContent='تعذّر تحميل كل الملفات. أعيدي فتح الإحصائيات عند عودة الاتصال.'}
+}
+async function exportCases(rows,active){
+ if(!window.ExcelJS)await new Promise((resolve,reject)=>{
+  const script=document.createElement('script');script.src='assets/exceljs.min.js';
+  script.onload=resolve;script.onerror=reject;document.head.append(script);
+ });
+ const book=new ExcelJS.Workbook(),sheet=book.addWorksheet('الاستشارات',{views:[{rightToLeft:true,state:'frozen',ySplit:1}]});
+ sheet.columns=['تاريخ المكالمة','العمر بالأشهر','أسابيع المتابعة',...caseFields.slice(0,4)].map((header,i)=>({header,width:i<3?20:38}));
+ for(const r of rows)sheet.addRow([r.date?new Date(r.date+'T00:00:00Z'):null,r.age,r.weeks,r.primary||'',(r.other||[]).join('، '),(r.methods||[]).join('، '),r.result||'']);
+ sheet.getColumn(1).numFmt='yyyy-mm-dd';
+ sheet.autoFilter='A1:G'+sheet.rowCount;
+ sheet.eachRow((row,n)=>{
+  row.height=30;
+  row.eachCell(cell=>{
+   cell.font={name:'Arial',size:12,bold:n===1,color:{argb:n===1?'FFFFFFFF':'FF304B36'}};
+   cell.fill={type:'pattern',pattern:'solid',fgColor:{argb:n===1?'FF507650':n%2?'FFF1F6EF':'FFFFFBF5'}};
+   cell.alignment={wrapText:true,vertical:'middle',horizontal:'right'};
+   row.height=Math.min(400,Math.max(row.height,20*Math.ceil(String(cell.value||'').length/28)));
+  });
+ });
+ const data=await book.xlsx.writeBuffer();
+ if(!active())return;
+ const link=document.createElement('a');link.href=URL.createObjectURL(new Blob([data],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+ link.download='Dada-'+todaySA()+'.xlsx';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+}
 async function openDesk(page=-1){
  if(!adminOK())return;
  const session=user;
@@ -3987,6 +4305,7 @@ async function openDesk(page=-1){
    f.onchange=draw;return draw();
  }
  if(page===4){
+   caseReport(box);
    box.insertAdjacentHTML('beforeend',deskMetrics([[all?.length??'—','ملفات العميلات'],[all?all.length-active.length:'—','مؤرشفة'],[all?active.length:'—','حالية']])+'<p>ستتوفر المبيعات بعد ربط المتجر.</p>');
    return;
  }

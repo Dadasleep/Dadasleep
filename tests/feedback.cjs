@@ -5,6 +5,7 @@ const initializeApp=()=>({}),getAuth=()=>({}),getFirestore=()=>({}),browserLocal
 const addDoc=async(k,d)=>data[k][Object.keys(data[k]).length]=d,doc=(_,key,id='sample')=>({key,id}),collection=(_,k)=>k,serverTimestamp=()=>({seconds:1}),
 getDoc=async r=>({exists:()=>!!data[r.key][r.id],data:()=>data[r.key][r.id]}),
 getDocs=async k=>({docs:Object.entries(data[k]).map(([id,d])=>({id,data:()=>d}))}),
+getDocsFromServer=getDocs,
 set=(r,d)=>data[r.key][r.id]=d,runTransaction=(_,fn)=>fn({get:getDoc,set}),
 writeBatch=()=>({set,update:(r,d)=>Object.assign(data[r.key][r.id],d),delete:r=>delete data[r.key][r.id],commit:async()=>{}});
 `).replace('</script>',`
