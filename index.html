@@ -4444,6 +4444,32 @@ async function openDesk(page=-1){
  '<section class="doors">'+menu.map((label,i)=>`<button><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${art[i]}"/></svg>${label}<span>‹</span></button>`).join('')+'</section>');
  box.querySelectorAll('.doors button').forEach((b,i)=>b.onclick=()=>visit(i));
 }
+function deliveryPreview(box){
+ const session=user;
+ const panel=document.createElement('details');
+ panel.innerHTML='<summary>تجربة تسليم الكتب</summary><p>ملفات وهمية فقط. لا يتم إرسال بريد أو إنشاء طلب.</p><select aria-label="كتاب التجربة"></select><article><strong>شكرًا لثقتك بدادا 💛</strong><p>يارب يكون الدليل رفيق وعون لك في رحلتك مع صغيرك</p><b></b><p>طلب تجريبي</p><button type="button">تحميل الدليل التجريبي</button><p role="status"></p></article>';
+ const select=panel.querySelector('select'),button=panel.querySelector('button'),status=panel.querySelector('[role=status]');
+ for(const id of ['weaning','sijil'])select.append(new Option(STORE_PRODUCTS[id].name,id));
+ select.onchange=()=>{panel.querySelector('b').textContent=STORE_PRODUCTS[select.value].name;status.textContent=''};
+ select.onchange();
+ button.onclick=async()=>{
+  if(!adminOK()||user!==session||button.disabled)return;
+  button.disabled=select.disabled=true;
+  status.textContent='جاري تجهيز الرابط الخاص…';
+  try{
+   const {httpsCallable,getFunctions}=await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-functions.js');
+   const result=await httpsCallable(getFunctions(fb,'us-central1'),'previewDelivery')({product:select.value});
+   const link=new URL(result.data.url);
+   if(!adminOK()||session!==user||!panel.isConnected)return;
+   if(link.protocol!=='https:'||!link.hostname.endsWith('.r2.cloudflarestorage.com')||
+     link.pathname!=='/dada-delivery-staging/demo-'+select.value+'.pdf')throw Error();
+   const a=document.createElement('a');a.href=link.href;a.referrerPolicy='no-referrer';a.rel='noopener noreferrer';a.target='_blank';
+   a.click();status.textContent='طلبنا التحميل. الرابط صالح لمدة ١٥ دقيقة.';
+  }catch{status.textContent='تعذّر تجهيز الرابط. تأكدي من الاتصال وإعداد التخزين التجريبي.'}
+  finally{button.disabled=select.disabled=false}
+ };
+ box.insertBefore(panel,box.querySelector('.tools'));
+}
 function ordersPage(box){
  let purchases=[];
  try{purchases=demoHistory().map(o=>({id:o.id,date:o.date,product:o.product,name:'طلب محلي',email:'بريد مخفي',paid:true,sent:true,local:true,amount:parseFloat(STORE_PRODUCTS[o.product].priceNew)}))}catch{}
@@ -4452,6 +4478,7 @@ function ordersPage(box){
  const catalog=document.createElement('details');
  catalog.innerHTML='<summary>المنتجات والأسعار والخصومات</summary><small>معاينة فقط داخل هذا القسم. أسعار الطلبات السابقة محفوظة.</small>';
  box.insertBefore(catalog,box.querySelector('.tools'));
+ deliveryPreview(box);
  for(const product of Object.values(STORE_PRODUCTS)){
    const row=document.createElement('article');
    const base=parseFloat(product.priceOld||product.priceNew);
@@ -4463,7 +4490,7 @@ function ordersPage(box){
    };
    row.oninput();catalog.append(row);
  }
- const q=box.querySelector('.tools input[type=search]'),[state,period]=box.querySelectorAll('select'),list=box.lastChild;
+ const q=box.querySelector('.tools input[type=search]'),[state,period]=box.querySelectorAll('.tools select'),list=box.lastChild;
  function draw(){
    const term=q.value.trim().replace(/^#/,'').toLowerCase().replace(/[٠-٩]/g,n=>n.charCodeAt(0)-1632);
    const rows=orders.filter(o=>[true,o.paid,!o.paid,o.paid&&!o.sent,o.sent][state.selectedIndex]&&(!period.selectedIndex||o.date>=shiftDate(todaySA(),period.selectedIndex===1?-6:-29))&&[o.id,o.name,o.email].some(v=>String(v).includes(term)));

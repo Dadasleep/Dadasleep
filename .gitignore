@@ -4,3 +4,7 @@
 *.[pP][dD][fF]
 !assets/demo-sijil.pdf
 !assets/demo-weaning.pdf
+
+/delivery/functions/node_modules/
+.env*
+.secret.local

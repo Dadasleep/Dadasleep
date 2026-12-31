@@ -1,0 +1,7 @@
+{
+  "functions": {
+    "source": "delivery/functions",
+    "codebase": "delivery-preview",
+    "ignore": ["node_modules", ".git", ".env*", ".secret.local", "test.cjs"]
+  }
+}
