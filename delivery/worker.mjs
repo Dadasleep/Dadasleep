@@ -132,19 +132,18 @@ function receiptEmail(product){
  const assets='https://raw.githubusercontent.com/Dadasleep/Dadasleep/edfd9f42c4078ec3694f83a184cbdcfd80bffa47/delivery/mail/';
  const book=product==='sijil'?2:1;
  const title=book===1?'دليل الفطام المتكامل':'سجل صغيري';
- const icon=(name,label,link)=>`<a href="${link}" style="display:inline-block;margin:0 6px;color:#365440;text-decoration:none"><img width="44" height="44" alt="${label}" style="border:0;border-radius:50%;vertical-align:middle" src="${assets}${name}.png"></a>`;
+ const icon=(name,label,link)=>`<a href="${link}" style="display:inline-block;margin:18px 6px 0;color:#365440;text-decoration:none"><img width="44" height="44" alt="${label}" style="border:0;border-radius:50%;vertical-align:middle" src="${assets}${name}.png"></a>`;
  return `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
 <body style="margin:0;background:#eaf2e8">
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" bgcolor="#eaf2e8" dir="rtl"><tr><td align="center" style="padding:25px 14px;font-family:Tajawal,'Geeza Pro','Segoe UI',Tahoma,'Noto Sans Arabic',Arial,sans-serif;color:#365440;text-align:center">
 <img src="${assets}logo.png" width="112" alt="دادا" style="display:block;margin:0 auto 20px">
 <table role="presentation" cellspacing="0" cellpadding="0" width="100%" bgcolor="#fffefa" style="max-width:490px;border-radius:26px;margin:auto"><tr><td align="center" style="padding:26px 18px 22px;color:#365440;text-align:center">
-<h1 style="font-size:22px;line-height:1.6;margin:0 0 9px">شكرًا لثقتك بدادا 💛</h1>
-<p style="font-size:16px;line-height:1.85;color:#645d52;margin:0 0 19px">يارب يكون ${book===1?'الدليل':'السجل'} رفيق وعون لك<br>في رحلتك مع صغيرك</p>
+<h1 style="font-size:20px;line-height:1.6;margin:0 0 9px">شكرًا لثقتك بدادا 💛</h1>
+<p style="font-size:15px;line-height:1.85;color:#645d52;margin:0 0 19px">يارب يكون ${book===1?'الدليل':'السجل'} رفيق وعون لك<br>في رحلتك مع صغيرك</p>
 <img src="${assets}book${book}.jpg" width="226" alt="${title}" style="display:block;width:100%;max-width:226px;border-radius:16px;margin:auto">
-<h2 style="font-size:18px;margin:16px 0 6px;line-height:1.6">${title}</h2>
-<div style="color:#726b5e;font-size:13px;line-height:1.8">رسالة تجريبية فقط، ما تم إنشاء طلب أو خصم أي مبلغ.</div>
+<h2 style="font-size:16px;margin:16px 0 6px;line-height:1.6">${title}</h2>
+<div style="color:#726b5e;font-size:12px;line-height:1.8">رسالة تجريبية فقط، ما تم إنشاء طلب أو خصم أي مبلغ.</div>
 </td></tr></table>
-<p style="font-size:14px;margin:20px 0 10px">تواصلي معنا على واتساب أو تابعينا على تيك توك</p>
 ${icon('whatsapp','واتساب','https://wa.me/966559159424')}${icon('tiktok','تيك توك','https://www.tiktok.com/@dada.sleep')}
 </td></tr></table></body></html>`;
 }
