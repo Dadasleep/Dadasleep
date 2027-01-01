@@ -4277,6 +4277,7 @@ async function openDesk(page=-1){
  if(page===1){
    box.insertAdjacentHTML('beforeend','<p>بانتظار ربط ميسر. لا توجد بيانات مبيعات متصلة.</p><button id="previewOrders">تجربة إدارة المتجر بطلبات وهمية</button>');
    box.lastChild.onclick=()=>{title();ordersPage(box)};
+   deliveryPreview(box);
    return;
  }
  const date=todaySA(),start=shiftDate(date,-new Date(date+'T00:00Z').getUTCDay());
@@ -4318,6 +4319,51 @@ async function openDesk(page=-1){
    const sets=await Promise.all(['journeyFeedback','productFeedback'].map(k=>getDocs(query(collection(db,k),where('status','==','pending')))));
    if(box.isConnected&&session===user&&adminOK())box.querySelectorAll('.metrics strong')[1].textContent=sets.reduce((n,set)=>n+set.docs.filter(doc=>doc.data().consent===true).length,0);
  }catch{}
+}
+function deliveryPreview(box){
+ const session=user;
+ const panel=document.createElement('details');
+ panel.innerHTML='<summary>تجربة تسليم الكتب</summary><p>ملفات وهمية فقط. لا يتم إرسال بريد أو إنشاء طلب.</p><select aria-label="كتاب التجربة"></select><article><strong>شكرًا لثقتك بدادا 💛</strong><p>يارب يكون الدليل رفيق وعون لك في رحلتك مع صغيرك</p><b></b><p>طلب تجريبي</p><button type="button">تحميل الدليل التجريبي</button><p role="status"></p></article>';
+ const select=panel.querySelector('select'),button=panel.querySelector('button'),status=panel.querySelector('[role=status]');
+ for(const id of ['weaning','sijil'])select.append(new Option(STORE_PRODUCTS[id].name,id));
+ select.onchange=()=>{panel.querySelector('b').textContent=STORE_PRODUCTS[select.value].name;status.textContent=''};
+ select.onchange();
+ button.onclick=async()=>{
+  if(!adminOK()||user!==session||button.disabled)return;
+  button.disabled=select.disabled=true;
+  status.textContent='جاري تجهيز الرابط الخاص…';
+  try{
+   const host='https://dada-delivery-staging.dadasleep-support.workers.dev';
+   const token=await auth.currentUser.getIdToken();
+   const result=await fetch(host+'/issue/'+select.value,{method:'POST',redirect:'error',headers:{Authorization:'Bearer '+token}});
+   if(!result.ok)throw Error();
+   const link=new URL((await result.json()).url);
+   if(!adminOK()||session!==user||!panel.isConnected)return;
+   if(link.origin!==host||link.pathname!=='/download/'+select.value)throw Error();
+   const a=document.createElement('a');a.href=link.href;a.referrerPolicy='no-referrer';a.rel='noopener noreferrer';a.target='_blank';
+   a.click();status.textContent='طلبنا التحميل. الرابط صالح لمدة ١٥ دقيقة.';
+  }catch{status.textContent='تعذّر تجهيز الرابط. تأكدي من الاتصال وإعداد التخزين التجريبي.'}
+  finally{button.disabled=select.disabled=false}
+ };
+ const gmail=document.createElement('details');
+ gmail.innerHTML='<summary>بريد دادا التجريبي</summary><p>التجربة ترسل إلى بريد دادا فقط، بدون رابط تحميل أو طلب فعلي.</p><select aria-label="كتاب البريد"><option value="weaning">دليل الفطام المتكامل</option><option value="sijil">سجل صغيري</option></select> <button type="button">إرسال تجربة لبريد دادا</button><p role="status"></p>';
+ const send=gmail.querySelector('button'),choice=gmail.querySelector('select'),notice=gmail.querySelector('p:last-child');
+ const mailHost='https://dada-delivery-staging.dadasleep-support.workers.dev/oauth/';
+ async function gmailAction(){
+  if(!adminOK()||session!==user||choice.disabled)return;
+  choice.disabled=send.disabled=true;
+  notice.textContent='لحظة…';
+  try{
+   const token=await auth.currentUser.getIdToken();
+   if(!adminOK()||session!==user||!gmail.isConnected)return;
+    const res=await fetch(mailHost+'test?product='+choice.value,{method:'POST',redirect:'error',headers:{Authorization:'Bearer '+token}});
+    notice.textContent=res.ok?'قبل Gmail الرسالة. راجعي بريد دادا.':res.status===409?'جددي ربط Gmail من الكواليس.':'تعذر الإرسال. راجعي إعدادات البريد.';
+  }catch{notice.textContent='تعذر الاتصال بخدمة البريد.'}
+  finally{choice.disabled=send.disabled=false}
+ }
+ send.onclick=gmailAction;
+ box.append(gmail);
+ box.append(panel);
 }
 function ordersPage(box){
  box.insertAdjacentHTML('beforeend',demoNote+`<div class="tools"><input type="search" placeholder="رقم الطلب، الاسم أو البريد" aria-label="بحث"><select aria-label="حالة الطلب"><option>كل الطلبات</option><option>مدفوع</option><option>بانتظار الدفع</option><option>بانتظار التسليم</option><option>تم التسليم</option></select><select aria-label="الفترة"><option>كل الفترات</option><option>آخر ٧ أيام</option><option>آخر ٣٠ يومًا</option></select></div><section></section>`);
