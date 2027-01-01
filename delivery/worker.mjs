@@ -120,10 +120,31 @@ async function mail(req,env,url,headers) {
  const data=await exchange({grant_type:'refresh_token',refresh_token:new TextDecoder().decode(plain)});
  if(!data?.access_token)return reply('Reconnect',409);
  const subject=base64(encoder.encode('رسالة تجريبية من دادا 💛'));
- const html='<div dir="rtl" style="background:#faf7f1;padding:32px;text-align:center;color:#465e46;font:17px/2 Arial"><b>دادا</b><h2>شكرًا لثقتك بدادا 💛</h2><p>يارب يكون الدليل رفيق وعون لك في رحلتك مع صغيرك</p><strong>📖 دليل الفطام المتكامل</strong><p>هذه تجربة إرسال فقط. لم يتم إنشاء طلب أو خصم أي مبلغ.</p></div>';
+ const html=receiptEmail(url.searchParams.get("product")==="sijil"?"sijil":"weaning");
  const raw=compact(encoder.encode(['To: '+mailbox,'Subject: =?UTF-8?B?'+subject+'?=','MIME-Version: 1.0',
    'Content-Type: text/html; charset=UTF-8','Content-Transfer-Encoding: base64','',base64(encoder.encode(html)).match(/.{1,76}/g).join('\r\n')].join('\r\n')));
  const sent=await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send',{method:'POST',
    redirect:'error',headers:{Authorization:'Bearer '+data.access_token,'Content-Type':'application/json'},body:JSON.stringify({raw})});
  return reply(sent.ok?'OK':'Failed',sent.ok?200:502);
+}
+
+function receiptEmail(product){
+ const assets='https://raw.githubusercontent.com/Dadasleep/Dadasleep/edfd9f42c4078ec3694f83a184cbdcfd80bffa47/delivery/mail/';
+ const book=product==='sijil'?2:1;
+ const title=book===1?'دليل الفطام المتكامل':'سجل صغيري';
+ const icon=(name,label,link)=>`<a href="${link}" style="display:inline-block;margin:0 6px;color:#365440;text-decoration:none"><img width="44" height="44" alt="${label}" style="border:0;border-radius:50%;vertical-align:middle" src="${assets}${name}.png"></a>`;
+ return `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+<body style="margin:0;background:#eaf2e8">
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" bgcolor="#eaf2e8" dir="rtl"><tr><td align="center" style="padding:25px 14px;font-family:Tajawal,'Geeza Pro','Segoe UI',Tahoma,'Noto Sans Arabic',Arial,sans-serif;color:#365440;text-align:center">
+<img src="${assets}logo.png" width="112" alt="دادا" style="display:block;margin:0 auto 20px">
+<table role="presentation" cellspacing="0" cellpadding="0" width="100%" bgcolor="#fffefa" style="max-width:490px;border-radius:26px;margin:auto"><tr><td align="center" style="padding:26px 18px 22px;color:#365440;text-align:center">
+<h1 style="font-size:22px;line-height:1.6;margin:0 0 9px">شكرًا لثقتك بدادا 💛</h1>
+<p style="font-size:16px;line-height:1.85;color:#645d52;margin:0 0 19px">يارب يكون ${book===1?'الدليل':'السجل'} رفيق وعون لك<br>في رحلتك مع صغيرك</p>
+<img src="${assets}book${book}.jpg" width="226" alt="${title}" style="display:block;width:100%;max-width:226px;border-radius:16px;margin:auto">
+<h2 style="font-size:18px;margin:16px 0 6px;line-height:1.6">${title}</h2>
+<div style="color:#726b5e;font-size:13px;line-height:1.8">رسالة تجريبية فقط، ما تم إنشاء طلب أو خصم أي مبلغ.</div>
+</td></tr></table>
+<p style="font-size:14px;margin:20px 0 10px">تواصلي معنا على واتساب أو تابعينا على تيك توك</p>
+${icon('whatsapp','واتساب','https://wa.me/966559159424')}${icon('tiktok','تيك توك','https://www.tiktok.com/@dada.sleep')}
+</td></tr></table></body></html>`;
 }
