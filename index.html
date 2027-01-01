@@ -4346,7 +4346,7 @@ function deliveryPreview(box){
   finally{button.disabled=select.disabled=false}
  };
  const gmail=document.createElement('details');
- gmail.innerHTML='<summary>بريد دادا التجريبي</summary><p>التجربة ترسل إلى بريد دادا فقط، بدون رابط تحميل أو طلب فعلي.</p><select aria-label="كتاب البريد"><option value="weaning">دليل الفطام المتكامل</option><option value="sijil">سجل صغيري</option></select> <button type="button">إرسال تجربة لبريد دادا</button><p role="status"></p>';
+ gmail.innerHTML='<summary>بريد دادا التجريبي</summary><p>التجربة ترسل إلى بريد دادا فقط، بدون دفع أو إنشاء طلب فعلي.</p><select aria-label="كتاب البريد"><option value="weaning">دليل الفطام المتكامل</option><option value="sijil">سجل صغيري</option></select> <button type="button">إرسال تجربة لبريد دادا</button><p role="status"></p>';
  const send=gmail.querySelector('button'),choice=gmail.querySelector('select'),notice=gmail.querySelector('p:last-child');
  const mailHost='https://dada-delivery-staging.dadasleep-support.workers.dev/oauth/';
  async function gmailAction(){
