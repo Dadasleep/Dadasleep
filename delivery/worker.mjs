@@ -1,17 +1,20 @@
 const site = 'https://dada-sleep-staging.web.app';
-const project = 'dada-sleep-staging';
+const liveSite = 'https://dadasleep.github.io';
 const host = 'https://dada-delivery-staging.dadasleep-support.workers.dev';
 const encoder = new TextEncoder();
 const bytes = s => Uint8Array.from(atob(s.replaceAll('-', '+').replaceAll('_', '/')), c => c.charCodeAt(0));
 const decode = s => JSON.parse(new TextDecoder().decode(bytes(s)));
 const now = () => Math.floor(Date.now()/1000);
-async function consultant(header) {
+async function consultant(header,origin) {
+  if(origin!==site && origin!==liveSite)return false;
+  const project=origin===site?'dada-sleep-staging':'dada-sleep';
+  const uid=origin===site?'U83GxhykLVgRpwcLoz9WkU8ovr43':'6YKV92lZuKWGAMZPMppMwPaupuS2';
   const match = /^Bearer ([\w-]+)\.([\w-]+)\.([\w-]+)$/.exec(header);
   if (!match || header.length > 8192) return false;
   const [,h,p,s] = match, token = decode(p), meta = decode(h);
   if (meta.alg !== 'RS256' || !meta.kid || token.aud !== project ||
       token.iss !== 'https://securetoken.google.com/'+project ||
-      token.sub !== 'U83GxhykLVgRpwcLoz9WkU8ovr43' ||
+      token.sub !== uid ||
       !Number.isInteger(token.exp) || token.exp <= now() ||
       !Number.isInteger(token.iat) || token.iat > now()+30) return false;
   const response = await fetch('https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com');
@@ -25,8 +28,9 @@ async function consultant(header) {
 export default {
  async fetch(req,env) {
   const url = new URL(req.url);
+  const origin=req.headers.get('Origin');
   const headers = {'Cache-Control':'private, no-store','Referrer-Policy':'no-referrer',
-    'Access-Control-Allow-Origin':site,'Access-Control-Allow-Methods':'POST',
+    'Access-Control-Allow-Origin':origin===liveSite?liveSite:site,'Vary':'Origin','Access-Control-Allow-Methods':'POST',
     'Access-Control-Allow-Headers':'Authorization','X-Content-Type-Options':'nosniff'};
   const fail = (status=403) => new Response(null,{status,headers});
   if(url.origin===host && ["/oauth/start","/oauth/callback","/oauth/test"].includes(url.pathname)){
@@ -41,9 +45,9 @@ export default {
     const key = await crypto.subtle.importKey('raw',raw,{name:'HMAC',hash:'SHA-256'},false,['sign','verify']);
     const message = exp => encoder.encode('staging:'+product+':'+exp);
     if (action === 'issue') {
-      if (req.headers.get('Origin') !== site) return fail();
+      if (![site,liveSite].includes(origin)) return fail();
       if (req.method === 'OPTIONS') return fail(204);
-      if (req.method !== 'POST' || !await consultant(req.headers.get('Authorization'))) return fail();
+      if (req.method !== 'POST' || !await consultant(req.headers.get('Authorization'),origin)) return fail();
       const exp = now()+900;
       const sig = await crypto.subtle.sign('HMAC',key,message(exp));
       const query = new URLSearchParams({exp,s:btoa(String.fromCharCode(...new Uint8Array(sig)))});
@@ -72,11 +76,12 @@ async function mail(req,env,url,headers) {
  const id=env.GOOGLE_CLIENT_ID.trim(), secret=env.GOOGLE_CLIENT_SECRET.trim();
  const start=url.pathname==='/oauth/start', test=url.pathname==='/oauth/test';
  if(start||test){
-   if(req.headers.get('Origin')!==site)return reply('Forbidden',403);
+   const origin=req.headers.get('Origin');
+   if(origin!==site && !(test && origin===liveSite))return reply('Forbidden',403);
    if(req.method==='OPTIONS')return new Response(null,{status:204,headers});
    if(req.method!=='POST')return reply('Forbidden',403);
    const auth=start?'Bearer '+(await req.formData()).get('token'):req.headers.get('Authorization');
-   if(!await consultant(auth))return reply('سجلي دخولك بحساب المستشارة',403);
+   if(!await consultant(auth,origin))return reply('سجلي دخولك بحساب المستشارة',403);
  }
  const cookie=(value,age)=>'__Host-dada='+value+'; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age='+age;
  if(start){

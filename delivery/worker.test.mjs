@@ -9,8 +9,8 @@ test('consultant demo downloads',async t=>{
  const start=Date.now(),iat=Math.floor(start/1000);
  const project='dada-sleep-staging', origin='https://'+project+'.web.app';
  const encode=x=>Buffer.from(JSON.stringify(x)).toString('base64url');
- const jwt=(sub='U83GxhykLVgRpwcLoz9WkU8ovr43')=>{
- const data=encode({alg:'RS256',kid:'test'})+'.'+encode({sub,iat,exp:iat+3600,aud:project,iss:'https://securetoken.google.com/'+project});
+ const jwt=(sub='U83GxhykLVgRpwcLoz9WkU8ovr43',aud=project)=>{
+ const data=encode({alg:'RS256',kid:'test'})+'.'+encode({sub,iat,exp:iat+3600,aud,iss:'https://securetoken.google.com/'+aud});
  return data+'.'+sign('sha256',Buffer.from(data),privateKey).toString('base64url');
  };
  const env={DOWNLOAD_SECRET:randomBytes(32).toString('base64'),BOOKS:{get:name=>({body:readFileSync('assets/'+name),size:1,httpMetadata:{contentType:'application/pdf'}})}};
@@ -47,6 +47,15 @@ test('consultant demo downloads',async t=>{
  assert.equal(raw,undefined);
  assert.equal((await call(host+'test',opts)).status,200);
  assert.ok(Buffer.from(raw,'base64url').toString().startsWith('To: '+email+'\r\n'));
+ const live='https://dadasleep.github.io';
+ const prod={method:'POST',headers:{origin:live,authorization:'Bearer '+jwt('6YKV92lZuKWGAMZPMppMwPaupuS2','dada-sleep')}};
+ assert.equal((await call(host+'test',{method:'POST',headers:{...opts.headers,origin:live}})).status,403);
+ assert.equal((await call(host+'start',prod)).status,403);
+ const sent=await call(host+'test?product=sijil',prod);
+ assert.equal(sent.status,200);
+ assert.equal(sent.headers.get('Access-Control-Allow-Origin'),live);
+ assert.match(Buffer.from(Buffer.from(raw,'base64url').toString().split('\r\n\r\n')[1],'base64').toString(),/سجل صغيري/);
+ assert.equal((await call(host.replace('/oauth/','/issue/weaning'),prod)).status,200);
  globalThis.fetch=real;
  env.BOOKS.get=originalGet;
  for(const id of ['weaning','sijil']){
