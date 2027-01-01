@@ -4469,6 +4469,32 @@ function deliveryPreview(box){
   }catch{status.textContent='تعذّر تجهيز الرابط. تأكدي من الاتصال وإعداد التخزين التجريبي.'}
   finally{button.disabled=select.disabled=false}
  };
+ const gmail=document.createElement('details');
+ gmail.innerHTML='<summary>بريد دادا التجريبي</summary><p>التجربة ترسل إلى بريد دادا فقط، بدون رابط تحميل أو طلب فعلي.</p><button type="button">ربط Gmail</button> <button type="button">إرسال تجربة لبريد دادا</button><p role="status"></p>';
+ const [connect,send]=gmail.querySelectorAll('button'),notice=gmail.querySelector('p:last-child');
+ const mailHost='https://dada-delivery-staging.dadasleep-support.workers.dev/oauth/';
+ async function gmailAction(link){
+  if(!adminOK()||session!==user||connect.disabled)return;
+  connect.disabled=send.disabled=true;
+  notice.textContent='لحظة…';
+  try{
+   const token=await auth.currentUser.getIdToken();
+   if(!adminOK()||session!==user||!gmail.isConnected)return;
+   if(link){
+    const form=document.createElement('form'),field=document.createElement('input');
+    form.method='post';form.action=mailHost+'start';form.target='_blank';form.rel='noopener';
+    field.type='hidden';field.name='token';field.value=token;form.append(field);
+    gmail.append(form);form.submit();form.remove();
+    notice.textContent='بعد تأكيد الربط في Google ارجعي هنا لتجربة الإرسال.';
+   }else{
+    const res=await fetch(mailHost+'test',{method:'POST',redirect:'error',headers:{Authorization:'Bearer '+token}});
+    notice.textContent=res.ok?'قبل Gmail الرسالة. راجعي بريد دادا.':res.status===409?'اربطي Gmail مجددًا.':'تعذر الإرسال. راجعي إعدادات البريد.';
+   }
+  }catch{notice.textContent='تعذر الاتصال بخدمة البريد.'}
+  finally{connect.disabled=send.disabled=false}
+ }
+ connect.onclick=()=>gmailAction(true);send.onclick=()=>gmailAction(false);
+ box.insertBefore(gmail,box.querySelector('.tools'));
  box.insertBefore(panel,box.querySelector('.tools'));
 }
 function ordersPage(box){

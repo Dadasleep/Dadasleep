@@ -29,6 +29,9 @@ export default {
     'Access-Control-Allow-Origin':site,'Access-Control-Allow-Methods':'POST',
     'Access-Control-Allow-Headers':'Authorization','X-Content-Type-Options':'nosniff'};
   const fail = (status=403) => new Response(null,{status,headers});
+  if(url.origin===host && ["/oauth/start","/oauth/callback","/oauth/test"].includes(url.pathname)){
+    try{return await mail(req,env,url,headers)}catch{return fail(503)}
+  }
   const route = /^\/(issue|download)\/(weaning|sijil)$/.exec(url.pathname);
   if (!route || url.origin !== host) return fail(404);
   const [,action,product] = route;
@@ -57,3 +60,70 @@ export default {
   } catch { return fail(); }
  }
 };
+
+const mailbox='dadasleep.support@gmail.com';
+const scope='https://www.googleapis.com/auth/gmail.send';
+const callback=host+'/oauth/callback';
+const vault='_private/gmail-v1';
+const base64=data=>btoa(String.fromCharCode(...new Uint8Array(data)));
+const compact=data=>base64(data).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
+async function mail(req,env,url,headers) {
+ const reply=(msg,status=400)=>new Response(msg,{status,headers:{...headers,'Content-Type':'text/plain; charset=utf-8'}});
+ const id=env.GOOGLE_CLIENT_ID.trim(), secret=env.GOOGLE_CLIENT_SECRET.trim();
+ const start=url.pathname==='/oauth/start', test=url.pathname==='/oauth/test';
+ if(start||test){
+   if(req.headers.get('Origin')!==site)return reply('Forbidden',403);
+   if(req.method==='OPTIONS')return new Response(null,{status:204,headers});
+   if(req.method!=='POST')return reply('Forbidden',403);
+   const auth=start?'Bearer '+(await req.formData()).get('token'):req.headers.get('Authorization');
+   if(!await consultant(auth))return reply('سجلي دخولك بحساب المستشارة',403);
+ }
+ const cookie=(value,age)=>'__Host-dada='+value+'; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age='+age;
+ if(start){
+   const random=()=>compact(crypto.getRandomValues(new Uint8Array(32)));
+   const state=random(), verifier=random();
+   const challenge=compact(await crypto.subtle.digest('SHA-256',encoder.encode(verifier)));
+   const params=new URLSearchParams({client_id:id,redirect_uri:callback,response_type:'code',
+    scope:'openid email '+scope,access_type:'offline',prompt:'consent',login_hint:mailbox,
+    state,code_challenge:challenge,code_challenge_method:'S256'});
+   return new Response(null,{status:303,headers:{...headers,'Set-Cookie':cookie(state+'.'+verifier,600),
+    Location:'https://accounts.google.com/o/oauth2/v2/auth?'+params}});
+ }
+ const exchange=async fields=>{
+   const res=await fetch('https://oauth2.googleapis.com/token',{method:'POST',redirect:'error',
+     body:new URLSearchParams({client_id:id,client_secret:secret,...fields})});
+   return res.ok?res.json():null;
+ };
+ const material=await crypto.subtle.importKey('raw',bytes(env.DOWNLOAD_SECRET.trim()),'HKDF',false,['deriveKey']);
+ const key=await crypto.subtle.deriveKey({name:'HKDF',hash:'SHA-256',salt:encoder.encode(id),info:encoder.encode(vault)},
+   material,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+ if(!test){
+   const pair=/(?:^|; *)__Host-dada=([\w-]{43})\.([\w-]{43})(?:;|$)/.exec(req.headers.get('Cookie')||'');
+   const code=url.searchParams.get('code');
+   if(req.method!=='GET'||!pair||!code||pair[1]!==url.searchParams.get('state'))return reply('تعذر التفويض. ابدئي من حساب المستشارة مجددًا.');
+   headers['Set-Cookie']=cookie('',0);
+   const data=await exchange({code,code_verifier:pair[2],grant_type:'authorization_code',redirect_uri:callback});
+   if(!data?.refresh_token||!data.scope?.split(' ').includes(scope))return reply('تعذر الربط. تأكدي من صلاحية الإرسال.');
+   // Identity comes directly from Google's TLS token endpoint after PKCE exchange.
+   const claims=decode(data.id_token.split('.')[1]);
+   if(claims.aud!==id||!['https://accounts.google.com','accounts.google.com'].includes(claims.iss)||
+      !(claims.exp>now())||claims.email_verified!==true||claims.email!==mailbox)return reply('اختاري بريد دادا فقط.');
+   const iv=crypto.getRandomValues(new Uint8Array(12));
+   const cipher=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,encoder.encode(data.refresh_token));
+   await env.BOOKS.put(vault,JSON.stringify([base64(iv),base64(cipher)]));
+   return reply('تم ربط بريد دادا 💛 أغلقي هذه الصفحة وارجعي للكواليس لتجربة الإرسال.',200);
+ }
+ const stored=await env.BOOKS.get(vault);
+ if(!stored)return reply('Reconnect',409);
+ const [iv,cipher]=await stored.json();
+ const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes(iv)},key,bytes(cipher));
+ const data=await exchange({grant_type:'refresh_token',refresh_token:new TextDecoder().decode(plain)});
+ if(!data?.access_token)return reply('Reconnect',409);
+ const subject=base64(encoder.encode('رسالة تجريبية من دادا 💛'));
+ const html='<div dir="rtl" style="background:#faf7f1;padding:32px;text-align:center;color:#465e46;font:17px/2 Arial"><b>دادا</b><h2>شكرًا لثقتك بدادا 💛</h2><p>يارب يكون الدليل رفيق وعون لك في رحلتك مع صغيرك</p><strong>📖 دليل الفطام المتكامل</strong><p>هذه تجربة إرسال فقط. لم يتم إنشاء طلب أو خصم أي مبلغ.</p></div>';
+ const raw=compact(encoder.encode(['To: '+mailbox,'Subject: =?UTF-8?B?'+subject+'?=','MIME-Version: 1.0',
+   'Content-Type: text/html; charset=UTF-8','Content-Transfer-Encoding: base64','',base64(encoder.encode(html)).match(/.{1,76}/g).join('\r\n')].join('\r\n')));
+ const sent=await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send',{method:'POST',
+   redirect:'error',headers:{Authorization:'Bearer '+data.access_token,'Content-Type':'application/json'},body:JSON.stringify({raw})});
+ return reply(sent.ok?'OK':'Failed',sent.ok?200:502);
+}
