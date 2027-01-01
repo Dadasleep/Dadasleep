@@ -36,7 +36,7 @@ export default {
   if(url.origin===host && ["/oauth/start","/oauth/callback","/oauth/test"].includes(url.pathname)){
     try{return await mail(req,env,url,headers)}catch{return fail(503)}
   }
-  const route = /^\/(issue|download)\/(weaning|sijil)$/.exec(url.pathname);
+  const route = /^\/(issue|download|receive)\/(weaning|sijil)$/.exec(url.pathname);
   if (!route || url.origin !== host) return fail(404);
   const [,action,product] = route;
   try {
@@ -44,14 +44,35 @@ export default {
     if (raw.length !== 32) return fail(503);
     const key = await crypto.subtle.importKey('raw',raw,{name:'HMAC',hash:'SHA-256'},false,['sign','verify']);
     const message = exp => encoder.encode('staging:'+product+':'+exp);
+    const download=async exp=>{
+      const sig = await crypto.subtle.sign('HMAC',key,message(exp));
+      const query = new URLSearchParams({exp,s:btoa(String.fromCharCode(...new Uint8Array(sig)))});
+      return host+'/download/'+product+'?'+query;
+    };
+    if(action==='receive'){
+      const order=url.searchParams.get('order'), until=Number(url.searchParams.get('until'));
+      if(req.method!=='GET'||!/^TEST-[A-F0-9]{10}$/.test(order)||!Number.isInteger(until)||
+         until<=now()||until>now()+week||
+         !await crypto.subtle.verify('HMAC',key,bytes(url.searchParams.get('proof')||''),receiptData(product,order,until)))
+        return new Response('رابط الاستلام غير صالح أو انتهت مدته. أرسلي تجربة جديدة من إدارة المتجر.',{status:403,headers});
+      const link=await download(Math.min(now()+900,until));
+      return new Response(`<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>استلام كتابي | دادا</title>
+<body style="background:#eaf2e8;color:#365440;text-align:center;font:16px/1.9 Tahoma,Arial,sans-serif;padding:5vh 10px">
+<main style="margin:auto;max-width:420px;background:#fffefa;border-radius:24px;padding:28px 16px">
+<img width="110" src="${art}logo.png" alt="دادا">
+<h1 style="font-size:21px">كتابك جاهز 💛</h1>
+<img width="175" style="border-radius:14px" src="${art}book${product==='sijil'?2:1}.jpg" alt="">
+<h2 style="font-size:18px">${product==='sijil'?'سجل صغيري':'دليل الفطام المتكامل'}</h2>
+<p>طلب تجريبي <bdi>${order}</bdi></p>
+<a style="${buttonStyle}" href="${link.replaceAll('&','&amp;')}">تحميل النسخة التجريبية PDF</a>
+<p style="font-size:14px">إذا انتهت مهلة التحميل، افتحي رابط الاستلام من الإيميل مرة ثانية خلال أسبوع من الإرسال.</p></main></body></html>`,
+       {headers:{...headers,'Content-Type':'text/html; charset=utf-8','X-Robots-Tag':'noindex, nofollow','Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; img-src https://raw.githubusercontent.com; frame-ancestors 'none'; base-uri 'none'"}});
+    }
     if (action === 'issue') {
       if (![site,liveSite].includes(origin)) return fail();
       if (req.method === 'OPTIONS') return fail(204);
       if (req.method !== 'POST' || !await consultant(req.headers.get('Authorization'),origin)) return fail();
-      const exp = now()+900;
-      const sig = await crypto.subtle.sign('HMAC',key,message(exp));
-      const query = new URLSearchParams({exp,s:btoa(String.fromCharCode(...new Uint8Array(sig)))});
-      return Response.json({url:host+'/download/'+product+'?'+query},{headers});
+      return Response.json({url:await download(now()+900)},{headers});
     }
     const exp = Number(url.searchParams.get('exp'));
     if (req.method !== 'GET' || !Number.isInteger(exp) || exp <= now() || exp > now()+900 ||
@@ -125,7 +146,14 @@ async function mail(req,env,url,headers) {
  const data=await exchange({grant_type:'refresh_token',refresh_token:new TextDecoder().decode(plain)});
  if(!data?.access_token)return reply('Reconnect',409);
  const subject=base64(encoder.encode('رسالة تجريبية من دادا 💛'));
- const html=receiptEmail(url.searchParams.get("product")==="sijil"?"sijil":"weaning");
+ const product=url.searchParams.get('product')||'weaning';
+ if(!['weaning','sijil'].includes(product))return reply('Invalid product');
+ const order='TEST-'+crypto.randomUUID().replaceAll('-','').slice(0,10).toUpperCase();
+ const until=now()+week;
+ const signing=await crypto.subtle.importKey('raw',bytes(env.DOWNLOAD_SECRET.trim()),{name:'HMAC',hash:'SHA-256'},false,['sign']);
+ const proof=compact(await crypto.subtle.sign('HMAC',signing,receiptData(product,order,until)));
+ const link=host+'/receive/'+product+'?'+new URLSearchParams({order,until,proof});
+ const html=receiptEmail(product,order,link);
  const raw=compact(encoder.encode(['To: '+mailbox,'Subject: =?UTF-8?B?'+subject+'?=','MIME-Version: 1.0',
    'Content-Type: text/html; charset=UTF-8','Content-Transfer-Encoding: base64','',base64(encoder.encode(html)).match(/.{1,76}/g).join('\r\n')].join('\r\n')));
  const sent=await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send',{method:'POST',
@@ -133,8 +161,12 @@ async function mail(req,env,url,headers) {
  return reply(sent.ok?'OK':'Failed',sent.ok?200:502);
 }
 
-function receiptEmail(product){
- const assets='https://raw.githubusercontent.com/Dadasleep/Dadasleep/edfd9f42c4078ec3694f83a184cbdcfd80bffa47/delivery/mail/';
+const week=7*86400;
+const receiptData=(product,order,until)=>encoder.encode(['demo-receipt-v1',product,order,until].join(':'));
+const buttonStyle='display:inline-block;background:#486c50;color:white;text-decoration:none;border-radius:14px;padding:13px 30px;font-weight:bold';
+const art='https://raw.githubusercontent.com/Dadasleep/Dadasleep/edfd9f42c4078ec3694f83a184cbdcfd80bffa47/delivery/mail/';
+function receiptEmail(product,order,link){
+ const assets=art;
  const book=product==='sijil'?2:1;
  const title=book===1?'دليل الفطام المتكامل':'سجل صغيري';
  const icon=(name,label,link)=>`<a href="${link}" style="display:inline-block;margin:18px 6px 0;color:#365440;text-decoration:none"><img width="44" height="44" alt="${label}" style="border:0;border-radius:50%;vertical-align:middle" src="${assets}${name}.png"></a>`;
@@ -147,6 +179,9 @@ function receiptEmail(product){
 <p style="font-size:15px;line-height:1.85;color:#645d52;margin:0 0 19px">يارب يكون ${book===1?'الدليل':'السجل'} رفيق وعون لك<br>في رحلتك مع صغيرك</p>
 <img src="${assets}book${book}.jpg" width="226" alt="${title}" style="display:block;width:100%;max-width:226px;border-radius:16px;margin:auto">
 <h2 style="font-size:16px;margin:16px 0 6px;line-height:1.6">${title}</h2>
+<p style="font-size:14px">رقم الطلب التجريبي <bdi>${order}</bdi></p>
+<a href="${link.replaceAll('&','&amp;')}" style="${buttonStyle}">استلام كتابي</a>
+<p style="font-size:13px">رابطك خاص فيك وصالح لمدة ٧ أيام. لا تشاركينه مع أحد.</p>
 <div style="color:#726b5e;font-size:12px;line-height:1.8">رسالة تجريبية فقط، ما تم إنشاء طلب أو خصم أي مبلغ.</div>
 </td></tr></table>
 ${icon('whatsapp','واتساب','https://wa.me/966559159424')}${icon('tiktok','تيك توك','https://www.tiktok.com/@dada.sleep')}

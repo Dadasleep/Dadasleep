@@ -33,6 +33,7 @@ test('consultant demo downloads',async t=>{
  const real=globalThis.fetch;
  env.BOOKS.put=async(k,v)=>{stored=v};
  env.BOOKS.get=async()=>({json:()=>JSON.parse(stored)});
+ t.after(()=>{globalThis.fetch=real});
  globalThis.fetch=async(u,o)=>{
   if(u.includes('oauth2.googleapis.com'))return Response.json({access_token:'access',refresh_token:'test-refresh',
    scope:'https://www.googleapis.com/auth/gmail.send',id_token:'a.'+encode({email,email_verified:true,aud:'app',iss:'https://accounts.google.com',exp:iat+3600})+'.c'});
@@ -56,14 +57,31 @@ test('consultant demo downloads',async t=>{
  assert.equal(sent.headers.get('Access-Control-Allow-Origin'),live);
  assert.match(Buffer.from(Buffer.from(raw,'base64url').toString().split('\r\n\r\n')[1],'base64').toString(),/سجل صغيري/);
  assert.equal((await call(host.replace('/oauth/','/issue/weaning'),prod)).status,200);
- globalThis.fetch=real;
  env.BOOKS.get=originalGet;
+ let clock=start;
+ t.mock.method(Date,'now',()=>clock);
  for(const id of ['weaning','sijil']){
+ clock=start;
+ env.BOOKS.get=async()=>({json:()=>JSON.parse(stored)});
+ assert.equal((await call(host+'test?product='+id,prod)).status,200);
+ env.BOOKS.get=originalGet;
+ const html=Buffer.from(Buffer.from(raw,'base64url').toString().split('\r\n\r\n')[1],'base64').toString();
+ const receipt=html.match(/href="([^"]+\/receive\/[^"]+)"/)[1].replaceAll('&amp;','&');
+ assert.equal((await call(receipt.replace(id,id==='sijil'?'weaning':'sijil'))).status,403);
+ const extract=async()=> (await (await call(receipt)).text()).match(/href="([^"]+\/download\/[^"]+)"/)[1].replaceAll('&amp;','&');
+ const first=await extract();
+ clock+=3*86400000;
+ assert.equal((await call(first)).status,403);
+ const fresh=await extract();
+ assert.deepEqual(Buffer.from(await (await call(fresh)).arrayBuffer()),readFileSync('assets/demo-'+id+'.pdf'));
+ clock=start+7*86400000;
+ assert.equal((await call(receipt)).status,403);
+ clock=start;
  ({url}=await (await issue(id,jwt())).json());
  assert.deepEqual(Buffer.from(await (await call(url)).arrayBuffer()),readFileSync('assets/demo-'+id+'.pdf'));
  assert.equal((await call(url.split('?')[0])).status,403);
  }
  assert.equal((await call(url.replace('sijil','weaning'))).status,403);
- t.mock.method(Date,'now',()=>start+901000);
+ clock+=901000;
  assert.equal((await call(url)).status,403);
 });
