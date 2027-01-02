@@ -839,7 +839,6 @@ dialog.case-analysis{width:min(440px,94vw);max-height:88dvh;font-family:inherit;
         <small>رقم الطلب <bdi dir="ltr"></bdi></small>
         <button class="store-buy-btn" id="previewDownload"></button>
         <small>الملف عيّنة مجانية للتجربة فقط.</small>
-<button id="mailPreview" class="shop-link">معاينة رسالة البريد</button>
 <button id="receiptLibrary" class="shop-link">مكتبتي</button>
       </div>
       <button class="store-buy-btn" id="retryCheckout">إعادة المحاولة</button>
@@ -3856,7 +3855,6 @@ $('recoverDemo').onsubmit=async e=>{
    simulatedMail(orders);
  }catch{note.textContent='تعذّر الوصول للتخزين المحلي.'}
 };
-$('mailPreview').onclick=()=>{if(currentDemo)simulatedMail([currentDemo])};
 $('guestChoice').onclick=()=>drawShop('guest');
 $('loginChoice').onclick=()=>drawShop('login');
 $('receiptLibrary').onclick=()=>{

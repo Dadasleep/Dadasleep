@@ -18,7 +18,8 @@ async function signInWithEmailAndPassword(a,email,p){
 const createUserWithEmailAndPassword=signInWithEmailAndPassword;
 async function updateProfile(u,data){Object.assign(u,data)}
 async function sendPasswordResetEmail(a,email){window.resetTest=[a.name,email]}
-""" + html[html.index('const codeToEmail'):]
+""" + html[html.index('let claimingJourney'):]
+html=html.replace('</script>', 'window.testMail=()=>simulatedMail([currentDemo]);</script>',1)
 with sync_playwright() as w:
     browser=w.chromium.launch(executable_path='/usr/bin/chromium',args=['--no-sandbox'])
     errors=[]
@@ -63,7 +64,8 @@ with sync_playwright() as w:
         p.click('#orderPay')
         with p.expect_download() as dl:p.click('#previewDownload')
         assert dl.value.path().read_bytes().startswith(b'%PDF')
-        p.click('#mailPreview')
+        assert p.locator('#mailPreview').count()==0
+        p.evaluate('window.testMail()')
         p.evaluate("window.oldNow=Date.now;Date.now=()=>oldNow()+1000000")
         p.click('#mailLink')
         assert 'انتهت' in p.inner_text('#deliveryMail section')
