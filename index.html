@@ -696,8 +696,8 @@ dialog.case-analysis{width:min(440px,94vw);max-height:88dvh;font-family:inherit;
     <div class="store-header">
       <button class="store-back-btn" onclick="showScreen('landingScreen')">← العودة</button>
       <div class="store-header-title">🛍 متجر دادا</div>
-      <button id="openLibrary"><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M12 6Q7 3 2 5V19Q7 17 12 20Q17 17 22 19V5Q17 3 12 6V20"/></svg>مكتبتي</button>
     </div>
+    <p style="text-align:center;color:#40543e;background:#edf3e9;border-radius:14px;padding:12px;margin:12px 16px">تصفّحي الكتيّبات الآن. الشراء الإلكتروني غير متاح حاليًا.</p>
     <div class="store-listing" id="storeListing">
       <!-- بطاقة: دليل الفطام -->
       <div class="store-card" onclick="openProduct('weaning')">
@@ -733,105 +733,6 @@ dialog.case-analysis{width:min(440px,94vw);max-height:88dvh;font-family:inherit;
 <!-- ════════════════════════════════ -->
 <!-- صفحة تفاصيل المنتج             -->
 <!-- ════════════════════════════════ -->
-<div id="libraryScreen" class="screen">
-  <div class="store-page">
-    <div class="store-header">
-      <button class="store-back-btn" id="leaveLibrary">← المتجر</button>
-      <div class="store-header-title">مكتبتي</div>
-    </div>
-    <main class="shelf">
-      <h1 tabindex="-1" id="shelfTitle">أهلًا بكِ 💛</h1>
-      <p>هنا كل مشترياتك من دادا</p>
-      
-      <small>معاينة فقط · المنتجات أدناه أمثلة، والتحميل غير مفعّل.</small><div id="shelfItems"></div>
-    </main>
-  </div>
-</div>
-<template id="shelfItem">
-  <article>
-    <img alt="">
-    <div>
-      <h2></h2>
-      <small></small>
-      <button class="shelf-download"></button>
-      <div role="status"></div>
-    </div>
-  </article>
-</template>
-
-<div id="checkoutScreen" class="screen">
-  <div class="store-page">
-    <div class="store-header">
-      <button class="store-back-btn" onclick="showScreen('productDetailScreen')">← المنتج</button>
-      <div class="store-header-title">إتمام الطلب</div>
-    </div>
-    <form id="checkout">
-      <section class="line">
-        <img id="orderCover" alt="">
-        <div style="flex:1"><strong id="orderTitle"></strong><br><small>منتج رقمي · PDF</small></div>
-        <div><del id="orderOld"></del><br><strong id="orderPrice"></strong></div>
-      </section>
-      <section>
-        <h2>كيف تحبين إكمال طلبك؟</h2>
-        <div class="line" style="margin-bottom:14px">
-          <label class="choice"><input type="radio" name="mode" value="guest" checked> المتابعة كزائرة</label>
-          <label class="choice"><input type="radio" name="mode" value="login"> تسجيل الدخول</label>
-        </div>
-        <div id="orderGuest">
-          <label>الاسم الأول<input class="review-input" id="orderName" autocomplete="given-name" required pattern=".*\S.*" placeholder="اسمك هنا"></label>
-          <label>البريد الإلكتروني<input class="review-input" type="email" dir="ltr" autocomplete="email" required placeholder="name@example.com"></label>
-          <small>بعد تفعيل الدفع، بنرسل رابط التحميل على هذا البريد.</small>
-        </div>
-        <p id="orderLogin" hidden>تسجيل الدخول للمكتبة غير متاح في هذه التجربة. اختاري المتابعة كزائرة لتجربة الطلب.</p>
-      </section>
-      <section>
-        <h2>ملخص الطلب</h2>
-        <div class="line">قيمة المنتج <span id="orderBase"></span></div>
-        <div id="orderSaving"><div class="line" style="color:#507655">الخصم <span id="orderDiscount"></span></div></div>
-        <details><summary>لديّ كود خصم</summary>
-          <input class="review-input" placeholder="كود الخصم" aria-label="كود الخصم" disabled>
-          <small>أكواد الخصم غير مفعّلة في التجربة.</small>
-        </details>
-        <strong class="line total">الإجمالي <span id="orderTotal"></span></strong>
-      </section>
-      <input id="orderConsent" type="checkbox" required>
-      <label for="orderConsent">أوافق على</label>
-      <button type="button" class="policy" data-policy="termsScreen">الشروط والأحكام</button>
-      و<button type="button" class="policy" data-policy="refundScreen">سياسة الاسترجاع</button>
-      <button class="store-buy-btn" id="orderPay">المتابعة للدفع</button>
-      <center><small>تجربة فقط · لن يُخصم أي مبلغ أو يُنشأ طلب</small></center>
-      <center><label><input type="checkbox" id="simulateFailure"> محاكاة تعذّر الدفع</label></center>
-    </form>
-  </div>
-</div>
-
-<div id="receiptScreen" class="screen">
-  <main class="store-page">
-    <small>محاكاة فقط · ما تم خصم مبلغ أو إرسال بريد إلكتروني</small>
-    <h1 id="receiptTitle" tabindex="-1"></h1>
-    <p id="receiptIntro"></p>
-    <article>
-      <img id="receiptCover" alt="">
-      <strong id="receiptProduct"></strong>
-      <div id="receiptSuccess">
-        <small>رقم الطلب التجريبي <bdi dir="ltr">#1024</bdi></small>
-        <button class="store-buy-btn" id="previewDownload"></button>
-        <small>عند تفعيل الشراء، سيصلكِ رابط التحميل على بريدك الإلكتروني.</small>
-      </div>
-      <button class="store-buy-btn" id="retryCheckout">إعادة المحاولة</button>
-    </article>
-    <div id="receiptAccount">
-      <p>سجلي حسابك في دادا حتى توصلي لمشترياتك في أي وقت</p>
-      <div class="actions">
-        <button id="previewAccount">إنشاء حسابي</button>
-        <button onclick="goToStore()">لاحقًا</button>
-      </div>
-    </div>
-    <div id="receiptMessage" role="status"></div>
-    <button id="backToShop" onclick="goToStore()">العودة للمتجر</button>
-  </main>
-</div>
-
 <div id="productDetailScreen" class="screen">
   <div class="store-page">
     <div class="store-header">
@@ -853,12 +754,10 @@ dialog.case-analysis{width:min(440px,94vw);max-height:88dvh;font-family:inherit;
       <div class="store-price-row" id="detailPriceRow"></div>
     </div>
 
-    <!-- زر الشراء -->
     <div class="store-buy-section">
-      <button id="detailBuyBtn" class="store-buy-btn">اشترِ الآن</button>
-      <p class="store-digital-note">هذا منتج رقمي بصيغة PDF.<br>بعد إتمام عملية الدفع سيصلك رابط التحميل مباشرة عبر بريدك الإلكتروني.</p>
+      <p class="store-digital-note">كتيّب رقمي بصيغة PDF · الشراء الإلكتروني غير متاح حاليًا.</p>
+      <a id="detailInquiry" class="store-buy-btn" target="_blank" rel="noopener noreferrer">استفسري عن الكتيّب عبر واتساب</a>
     </div>
-
     <!-- الوصف -->
     <div class="store-desc" id="detailDesc"></div>
 
@@ -1377,63 +1276,6 @@ function closePolicy(){
   showScreen(policyOrigin);
   $(policyOrigin).scrollTop = policyScroll;
 }
-
-const checkoutForm = $('checkout');
-function startCheckout(p){
-  checkoutForm.reset();
-  checkoutForm.querySelector('details').open = false;
-  $('orderCover').src = p.images[0];
-  $('orderTitle').textContent = p.name;
-  $('orderOld').textContent = p.priceOld || '';
-  $('orderBase').textContent = p.priceOld || p.priceNew;
-  $('orderSaving').hidden = !p.priceOld;
-  $('orderDiscount').textContent = p.priceOld ? '−' + (parseFloat(p.priceOld) - parseFloat(p.priceNew)) + ' ريال' : '';
-  $('orderTotal').textContent = $('orderPrice').textContent = p.priceNew;
-  updateCheckout();
-  showScreen('checkoutScreen');
-}
-function updateCheckout(){
-  const guest = checkoutForm.elements.mode.value === 'guest';
-  $('orderGuest').hidden = !guest;
-  $('orderLogin').hidden = guest;
-  $('orderPay').disabled = !guest;
-  $('orderPay').style.opacity = guest ? 1 : 0.5;
-}
-checkoutForm.addEventListener('input', updateCheckout);
-checkoutForm.querySelectorAll('[data-policy]').forEach(btn => {
-  btn.onclick = () => openPolicy(btn.dataset.policy);
-});
-// Checkout preview only. No payment, order creation or fulfillment.
-checkoutForm.onsubmit = event => {
-  event.preventDefault();
-  if ($('orderPay').disabled) return;
-  const product = STORE_PRODUCTS[currentProductId];
-  const failed = $('simulateFailure').checked;
-  const item = product.id === 'weaning' ? 'الدليل' : 'السجل';
-  $('receiptTitle').textContent = failed ? 'تعذّر إتمام الدفع' : 'شكرًا لثقتك بدادا 💛';
-  $('receiptIntro').textContent = failed
-    ? 'تقدرين ترجعين لطلبك وتحاولين مرة ثانية بدون ما تعيدين تعبئة بياناتك.'
-    : 'يارب يكون '+item+' رفيق وعون لك في رحلتك مع صغيرك';
-  $('receiptCover').src = product.images[0];
-  $('receiptProduct').textContent = '📖 '+product.name;
-  $('previewDownload').textContent = 'تحميل '+item;
-  $('receiptSuccess').hidden = $('receiptAccount').hidden = failed;
-  $('retryCheckout').hidden = $('backToShop').hidden = !failed;
-  $('receiptMessage').textContent = '';
-  showScreen('receiptScreen');
-  $('receiptTitle').focus({preventScroll:true});
-};
-$('retryCheckout').onclick = () => {
-  $('simulateFailure').checked = false;
-  showScreen('checkoutScreen');
-  $('orderPay').focus();
-};
-function previewNotice(text){
-  $('receiptMessage').textContent = text;
-  $('receiptMessage').scrollIntoView({block:'nearest'});
-}
-$('previewDownload').onclick = () => previewNotice('هذه معاينة فقط، ما تم تنزيل أي ملف.');
-$('previewAccount').onclick = () => previewNotice('هذه معاينة فقط، ما تم إنشاء حساب أو حفظ بياناتك.');
 
 // goToStore defined below with carousel init
 const showAlert=(el,msg,type='error')=>{el.className=`alert alert-${type}`;el.textContent=msg;el.style.display='block';setTimeout(()=>el.style.display='none',4000);};
@@ -3757,34 +3599,6 @@ let detailCarouselIdx = 0;
 let rfStarVal = 0;
 
 // ─── فتح المتجر ───────────────────────────────
-// Preview fixtures only. Do not infer purchases from a checkout preview.
-$('openLibrary').onclick = () => {
-  const items = $('shelfItems');
-  items.replaceChildren();
-  for(const [id,date,label] of [
-    ['sijil','15 نوفمبر 2025','تحميل السجل'],
-    ['weaning','12 نوفمبر 2025','تحميل الدليل']
-  ]){
-    const product = STORE_PRODUCTS[id];
-    const card = $('shelfItem').content.firstElementChild.cloneNode(true);
-    card.querySelector('img').src = product.images[0];
-    card.querySelector('h2').textContent = product.name;
-    card.querySelector('small').textContent = 'مثال لتاريخ الشراء · '+date;
-    const button = card.querySelector('button');
-    button.textContent = label;
-    button.onclick = () => {
-      card.querySelector('[role=status]').textContent = 'هذه معاينة فقط، ما تم تنزيل أي ملف.';
-    };
-    items.append(card);
-  }
-  showScreen('libraryScreen');
-  $('shelfTitle').focus({preventScroll:true});
-};
-$('leaveLibrary').onclick = () => {
-  goToStore();
-  $('openLibrary').focus();
-};
-
 function goToStore() {
   showScreen('storeScreen');
 }
@@ -3805,9 +3619,7 @@ function openProduct(productId) {
     ? `<span class="store-price-new">${p.priceNew}</span><span class="store-price-old">${p.priceOld}</span>`
     : `<span class="store-price-new">${p.priceNew}</span>`;
 
-  // زر الشراء
-  $('detailBuyBtn').onclick = () => startCheckout(p);
-
+  $('detailInquiry').href=WHATSAPP_LINK+'?text='+encodeURIComponent('السلام عليكم، عندي استفسار عن '+p.name);
   // الوصف
   document.getElementById('detailDesc').innerHTML = p.desc;
 
@@ -4212,15 +4024,8 @@ window.addEventListener('hashchange',()=>{
 if(typeof journeyFragment==='string')openJourney(journeyFragment);
 const desk=$('tab-desk'), adminOK=()=>user?.isConsultant&&auth.currentUser?.uid===consultantUid;
 const todaySA=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Riyadh'}).format(new Date());
-const sampleOrders=['نورة','سارة','ريم','هند','منى','دلال','مها','أمل'].map((name,i)=>{
-  const product=i%3===1?'sijil':'weaning';
-  return {id:1024-i,name,email:'demo'+i+'@example.invalid',date:shiftDate(todaySA(),-[0,0,1,2,5,8,14,31][i]),product,
-    amount:parseFloat(STORE_PRODUCTS[product].priceNew),paid:! [2,5].includes(i),sent:![0,2,5].includes(i)};
-});
-const demoNote='<p class="hint">بيانات وهمية للتجربة فقط · لا دفع أو إرسال أو نشر فعلي</p>';
 const menu=['الاستشارات','إدارة المتجر','التقييمات','جدولي','الإحصائيات والتحليل'];
 const art=['M21 14A9 9 0 0 1 10 3a9 9 0 1 0 11 11Z M17 3v6m-3-3h6','M4 8h16l1 13H3L4 8ZM9 10V6a3 3 0 0 1 6 0v4','M12 2l3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1Z','M4 5h16v16H4ZM8 3v4m8-4v4M4 10h16M8 15h2m4 0h2','M3 21h18M6 17v-5m6 5V4m6 13V8'];
-const totals=items=>items.filter(o=>o.paid).reduce((n,o)=>n+o.amount,0);
 function deskMetrics(items){
  return '<div class="metrics">'+items.map(([n,label])=>'<div><strong>'+n+'</strong>'+label+'</div>').join('')+'</div>';
 }
@@ -4414,9 +4219,11 @@ async function openDesk(page=-1){
  }
  if(page>=0)title();
  if(page===1){
-   box.insertAdjacentHTML('beforeend','<p>بانتظار ربط ميسر. لا توجد بيانات مبيعات متصلة.</p><button id="previewOrders">تجربة إدارة المتجر بطلبات وهمية</button>');
-   box.lastChild.onclick=()=>{title();ordersPage(box)};
-   deliveryPreview(box);
+   ordersPage(box);
+   const tools=document.createElement('details');
+   tools.innerHTML='<summary>أدوات اختبار التسليم للمستشارة</summary>';
+   box.append(tools);
+   deliveryPreview(tools);
    return;
  }
  const date=todaySA(),start=shiftDate(date,-new Date(date+'T00:00Z').getUTCDay());
@@ -4504,43 +4311,62 @@ function deliveryPreview(box){
  box.append(gmail);
  box.append(panel);
 }
+// Only the payment backend may create/update storeOrders. All amounts are halalas.
 function ordersPage(box){
- box.insertAdjacentHTML('beforeend',demoNote+`<div class="tools"><input type="search" placeholder="رقم الطلب، الاسم أو البريد" aria-label="بحث"><select aria-label="حالة الطلب"><option>كل الطلبات</option><option>مدفوع</option><option>بانتظار الدفع</option><option>بانتظار التسليم</option><option>تم التسليم</option></select><select aria-label="الفترة"><option>كل الفترات</option><option>آخر ٧ أيام</option><option>آخر ٣٠ يومًا</option></select></div><section></section>`);
- const catalog=document.createElement('details');
- catalog.innerHTML='<summary>المنتجات والأسعار والخصومات</summary><small>معاينة فقط داخل هذا القسم. أسعار الطلبات السابقة محفوظة.</small>';
- box.insertBefore(catalog,box.querySelector('.tools'));
- for(const product of Object.values(STORE_PRODUCTS)){
-   const row=document.createElement('article');
-   const base=parseFloat(product.priceOld||product.priceNew);
-   row.innerHTML=`<strong>${product.name}</strong><div class="tools prices"><label>السعر بالريال<input type="number" min="0.01" step="0.01" value="${base}" style="width:100%"></label><label>الخصم بالريال<input type="number" min="0" step="0.01" value="${base-parseFloat(product.priceNew)}" style="width:100%"></label></div><output></output>`;
-   const [price,discount]=row.querySelectorAll('input');
-   row.oninput=()=>{
-     const net=price.valueAsNumber-discount.valueAsNumber;
-     row.lastChild.textContent=price.validity.valid&&discount.validity.valid&&net>0?'السعر بعد الخصم · '+net.toFixed(2)+' ريال':'راجعي السعر والخصم';
-   };
-   row.oninput();catalog.append(row);
- }
- const q=box.querySelector('.tools input[type=search]'),[state,period]=box.querySelectorAll('select'),list=box.lastChild;
+ const session=user,root=document.createElement('section');
+ root.id='orders';
+ root.innerHTML=`<h3>طلبات الكتب</h3><p class="hint">الشراء متوقف حتى ربط ميسر. تجارب البريد والتحميل لا تُحتسب ضمن المبيعات.</p>
+ <button type="button">التحقق من سجل الطلبات</button>
+ <p role="status"></p><div hidden>
+ <div class="tools"><input type="search" placeholder="رقم الطلب أو البريد" aria-label="بحث في الطلبات">
+ <select aria-label="تصفية الطلبات"><option>كل الطلبات</option><option>مدفوعة</option><option>بانتظار الدفع</option><option>تحتاج إرسالًا</option><option>أُرسلت</option><option>مستردّة</option><option>فشل الدفع</option></select></div>
+ <section></section></div>`;
+ box.append(root);
+ const find=s=>root.querySelector(s),load=find('button'),note=find('p[role=status]'),results=note.nextElementSibling;
+ const input=find('input'),filter=find('select'),list=find('section');
+ const payment={pending:'بانتظار الدفع',paid:'مدفوع',refunded:'مسترد',failed:'فشل الدفع'};
+ const delivery={pending:'بانتظار الإرسال',sent:'أُرسل الرابط',failed:'تعذّر الإرسال'};
+ let orders=[];
  function draw(){
-   const term=q.value.trim().replace(/^#/,'').toLowerCase().replace(/[٠-٩]/g,n=>n.charCodeAt(0)-1632);
-   const rows=sampleOrders.filter(o=>[true,o.paid,!o.paid,o.paid&&!o.sent,o.sent][state.selectedIndex]&&(!period.selectedIndex||o.date>=shiftDate(todaySA(),period.selectedIndex===1?-6:-29))&&[o.id,o.name,o.email].some(v=>String(v).includes(term)));
-   const paid=rows.filter(o=>o.paid);
-   list.innerHTML=deskMetrics([[totals(rows),'المبيعات بالريال'],[rows.length,'الطلبات'],[paid.length,'مدفوعة']]);
-   if(!rows.length){list.insertAdjacentHTML('beforeend','<p>ما لقينا طلب بهذا البحث.</p>');return}
-   if(paid.length)list.insertAdjacentHTML('beforeend','<article><strong>الأكثر مبيعًا</strong>'+Object.values(STORE_PRODUCTS).map(p=>[p.name,paid.filter(o=>o.product===p.id).length]).sort((a,b)=>b[1]-a[1]).map(([label,n])=>'<p>'+label+' · '+n+'</p>').join('')+'</article>');
-   for(const o of rows){
-     const card=document.createElement('details');
-     card.innerHTML=`<summary>#${o.id} · ${o.name} · ${o.amount} ريال<small>${STORE_PRODUCTS[o.product].name} · ${o.date}</small><small>${o.paid?'مدفوع':'بانتظار الدفع'} · ${o.sent?'تم التسليم':o.paid?'بانتظار التسليم':'لم يُرسل'}</small></summary><p dir="ltr">${o.email}</p>${o.paid?'<button>'+(o.sent?'محاكاة إعادة إرسال الرابط':'محاكاة إرسال الرابط')+'</button>':''}<p role="status">${o.notice||''}</p>`;
-     if(o.paid)card.querySelector('button').onclick=()=>{
-       o.sent=true;o.notice='تمت المحاكاة فقط، لم يُرسل بريد.';
-       draw();list.querySelectorAll('details').forEach(d=>{if(d.textContent.startsWith('#'+o.id+' '))d.open=true});
-     };
-     list.append(card);
-   }
+  const term=input.value.trim().toLowerCase().replace(/^#/,'').replace(/[٠-٩]/g,c=>c.charCodeAt(0)-1632);
+  const rows=orders.filter(o=>{
+   const paid=o.payment==='paid';
+   return [true,paid,o.payment==='pending',paid&&o.delivery!=='sent',paid&&o.delivery==='sent',o.payment==='refunded',o.payment==='failed'][filter.selectedIndex]&&
+    [o.id,o.email].some(x=>x.toLowerCase().includes(term));
+  });
+  const paid=rows.filter(o=>o.payment==='paid');
+  list.innerHTML=deskMetrics([[rows.length,'الطلبات المعروضة'],[paid.length,'مدفوعة'],[feeMoney(paid.reduce((sum,o)=>sum+o.amountHalalas,0)),'إجمالي المدفوع']]);
+  if(!rows.length)list.insertAdjacentHTML('beforeend','<p>ما فيه طلبات مطابقة.</p>');
+  for(const o of rows){
+   const card=document.createElement('details');
+   card.style.overflowWrap='anywhere';
+   card.innerHTML='<summary><bdi dir="ltr"></bdi><small></small><small></small></summary><p dir="ltr"></p><time></time>';
+   card.querySelector('bdi').textContent='#'+o.id;
+   const [item,state]=card.querySelectorAll('small');
+   item.textContent=STORE_PRODUCTS[o.product].name+' · '+feeMoney(o.amountHalalas);
+   state.textContent=payment[o.payment]+(o.payment==='paid'?' · '+delivery[o.delivery]:'');
+   card.querySelector('p').textContent=o.email;
+   card.querySelector('time').textContent=o.createdAt.toDate().toLocaleString('ar-SA-u-ca-gregory',{timeZone:'Asia/Riyadh'});
+   list.append(card);
+  }
  }
- q.oninput=state.onchange=period.onchange=draw;draw();
+ input.oninput=filter.onchange=draw;
+ load.onclick=async()=>{
+  if(!adminOK()||user!==session||load.disabled)return;
+  load.disabled=true;results.hidden=true;list.replaceChildren();orders=[];note.textContent='جارٍ تحميل الطلبات…';
+  try{
+   const snap=await getDocsFromServer(query(collection(db,'storeOrders'),orderBy('createdAt','desc'),limit(100)));
+   if(!adminOK()||user!==session||!root.isConnected)return;
+   orders=snap.docs.map(d=>({...d.data(),id:d.id})).filter(o=>['weaning','sijil'].includes(o.product)&&
+    Number.isSafeInteger(o.amountHalalas)&&o.amountHalalas>=0&&typeof o.email==='string'&&typeof o.createdAt?.toDate==='function'&&
+    Object.hasOwn(payment,o.payment)&&(o.payment!=='paid'||Object.hasOwn(delivery,o.delivery)));
+   note.textContent=snap.docs.length?'يعرض السجل أحدث ١٠٠ طلب كحد أقصى. الإجمالي للنتائج المعروضة فقط.':'لا توجد طلبات مسجلة بعد.';
+   if(orders.length!==snap.docs.length)note.textContent+=' بعض الطلبات ناقصة البيانات ولم تدخل في الإجمالي.';
+   if(orders.length){draw();results.hidden=false}
+  }catch(e){note.textContent=e.code==='permission-denied'?'بانتظار تفعيل صلاحية قراءة الطلبات في Firebase.':'تعذّر تحميل الطلبات. حاولي مجددًا.'}
+  finally{load.disabled=false;load.textContent='تحديث الطلبات'}
+ };
 }
-
 </script>
 </body>
 </html>
