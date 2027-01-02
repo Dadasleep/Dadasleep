@@ -506,6 +506,25 @@ textarea{resize:vertical;min-height:76px;}
 .save-status:empty{display:none}
 #sleepWarning{position:fixed;bottom:6px;inset-inline:10px;margin:auto;max-width:540px;background:#fff0d6;color:#703b16;padding:10px;border-radius:12px;font-size:13px;z-index:1200;max-height:18vh;overflow:auto}
 body:has(#sleepWarning:not([hidden])) .sleep-entry{padding-bottom:20vh}
+.fee-box{background:#fffefa;color:#40543e;padding:20px;border-radius:22px;border:1px solid #d9e3d6;text-align:right;line-height:1.7;font-size:15px}
+#familyFee{margin:12px 0}
+#feePanel{margin:auto;width:min(420px,94vw);max-height:90dvh;overflow:auto}
+#feePanel::backdrop{background:#22372788}
+.fee-box [hidden],.fee-box[hidden]{display:none!important}
+.fee-box h2,.fee-box h3{font-size:19px}
+.fee-box small,.fee-box a,.fee-box label{display:block;margin-top:10px}
+.fee-box a{color:#38593b;font-weight:bold}
+.fee-fields{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.fee-fields label{min-width:0}
+.fee-box input,.fee-box select,.fee-box button{width:100%;font:inherit;color:inherit;border:1px solid #d6e2d3;background:white;border-radius:12px;padding:9px;margin-top:5px;min-height:44px}
+.fee-box button{cursor:pointer;font-weight:bold;margin-top:10px}
+.fee-box button:disabled{opacity:.55}
+.fee-box .fee-close{float:left;width:auto;margin:0;padding:4px 12px}
+.fee-box .fee-primary{background:#446347;color:white}
+.fee-box .fee-cancel{color:#894538;border:0}
+.fee-summary{display:grid;gap:4px;background:#edf3e9;margin:12px 0;padding:14px;border-radius:14px}
+.fee-summary strong{font-size:17px}
+.fee-box output{display:block;margin-top:10px}
 </style>
 <style>
 .case-analysis{background:white;color:#405940;padding:18px;border:0;border-radius:22px;font-size:14px;line-height:1.8;overflow-wrap:anywhere}
@@ -1133,6 +1152,7 @@ dialog.case-analysis{width:min(440px,94vw);max-height:88dvh;font-family:inherit;
 </div>
 
 <!-- HOME -->
+<dialog id="feePanel" class="fee-box" dir="rtl"></dialog>
 <div id="homeScreen" class="screen">
   <div class="home-hero">
     <button class="home-logout" onclick="logout()">خروج</button>
@@ -1140,6 +1160,7 @@ dialog.case-analysis{width:min(440px,94vw);max-height:88dvh;font-family:inherit;
     <div class="home-welcome" id="homeWelcome">أهلاً! 💛</div>
   </div>
   <div class="home-body">
+    <section class="fee-box" id="familyFee" hidden></section>
     <div class="home-card" onclick="goToProfile()">
       <div class="home-card-icon">👶🏻</div>
       <div style="flex:1"><div class="home-card-title">ملف الطفل</div><div class="home-card-sub">معلومات الطفل وأسئلة التقييم</div></div>
@@ -1608,6 +1629,8 @@ async function loginConsultant(){
   }
 }
 async function logout(){
+  $('feePanel').close();$('feePanel').replaceChildren();
+  $('familyFee').replaceChildren();$('familyFee').hidden=true;
   if(sleepDrafts.size&&!confirm('فيه تعديلات ما تأكد حفظها. تسجيل الخروج قد يفقدها. تبغين تخرجين؟'))return;
   document.getElementById("caseAnalysis")?.remove();
   clearSleepDrafts();
@@ -1943,7 +1966,7 @@ async function submitSurvey(){
 }
 
 // HOME
-function showHome(){showScreen('homeScreen');$('homeWelcome').textContent=`أهلاً ${user.name}! 💛`;}
+function showHome(){loadFee();showScreen('homeScreen');$('homeWelcome').textContent=`أهلاً ${user.name}! 💛`;}
 function goToProfile(){return startSurvey();}
 function goHome(){user?.isConsultant?enterConsultantApp():showHome();}
 
@@ -3363,6 +3386,116 @@ $('checkJourney').onclick=async function(){
   }finally{this.disabled=false}
 };
 
+// Consultation amounts are in halalas. Percentages use basis points.
+function feeUnits(value){
+ const s=value.trim().replace(/[٠-٩]/g,c=>String(c.charCodeAt(0)-1632)).replace('٫','.');
+ return /^\d{1,7}(\.\d{1,2})?$/.test(s)?Math.round(Number(s)*100):NaN;
+}
+function feeTotal(base,mode,discount){
+ if(!Number.isSafeInteger(base)||base<=0||!Number.isSafeInteger(discount)||discount<0)return null;
+ const off=mode==='percent'?Math.round(base*discount/10000):discount;
+ return off>=base?null:base-off;
+}
+const feeMoney=n=>(n/100).toLocaleString('ar-SA',{maximumFractionDigits:2})+' ريال';
+function feeSummary(bill){
+ return '<div class="fee-summary">'+(bill.base>bill.total?
+ '<span>قيمة الاستشارة <del>'+feeMoney(bill.base)+'</del></span><span>خصم خاص لكِ · '+feeMoney(bill.base-bill.total)+'</span>':'')+
+ '<strong>'+(bill.paid?'تم سداد ':'المبلغ المستحق · ')+feeMoney(bill.total)+'</strong></div>';
+}
+async function loadFee(){
+ const box=$('familyFee'),session=user,request=Symbol();
+ box.request=request;box.hidden=true;box.replaceChildren();
+ if(!session?.code||session.isConsultant)return;
+ try{
+  const row=(await getDocFromServer(doc(db,'clients',session.code))).data();
+  const bill=row?.consultationFee;
+  if(box.request!==request||user!==session||row?.code!==session.code||row.archived||!bill)return;
+  box.innerHTML='<h3>رسوم الاستشارة</h3><p></p>'+feeSummary(bill)+(bill.paid?
+   '<small>تاريخ تسجيل السداد · '+safeText(bill.paid)+'</small>':
+   '<small>الدفع الإلكتروني غير متاح حاليًا. تقدرين تكمّلين رحلتك كالمعتاد.</small><a target="_blank" rel="noopener noreferrer" href="'+WHATSAPP_LINK+'">تواصلي مع دادا للسداد عبر واتساب</a>');
+  box.querySelector('p').textContent=bill.kind;
+  box.hidden=false;
+ }catch{} // A billing read must never prevent access to the sleep plan.
+}
+function manageFee(client){
+ if(!adminOK()||client.archived||client.deleting)return;
+ const panel=$('feePanel'),session=user,initial=client.consultationFee;
+ panel.innerHTML=`<button type="button" class="fee-close">إغلاق</button><h2>إدارة السداد</h2>
+ <p class="fee-name"></p>
+ <form>
+ <label>نوع الاستشارة<select name="kind" required><option value="">اختاري الاستشارة</option><option data-price="169">مكالمة استشارية</option><option data-price="500">متابعة شاملة</option></select></label>
+ <label>السعر بالريال<input readonly name="base" inputmode="decimal" required></label>
+ <div class="fee-fields"><label>الخصم الشخصي<input name="discount" inputmode="decimal" placeholder="٠"></label>
+ <label>نوع الخصم<select name="mode"><option value="fixed">ريال</option><option value="percent">نسبة ٪</option></select></label></div>
+ <output aria-live="polite"></output>
+ <small>يظهر الطلب لهذه الأم فقط عند حفظه ولا يوقف خطتها.</small>
+ <button class="fee-primary">${initial?'تحديث طلب السداد':'تفعيل طلب السداد'}</button>
+ </form>
+ <button class="fee-paid">تسجيل سداد يدوي</button>
+ <button class="fee-cancel">إلغاء الطلب وإخفاؤه</button>
+ <p role="status"></p>`;
+ const q=s=>panel.querySelector(s),form=q('form'),f=form.elements,notice=q('[role=status]');
+ q('.fee-name').textContent=client.name+' · '+client.code;
+ q('.fee-close').onclick=()=>panel.close();
+ q('.fee-cancel').hidden=!initial||!!initial.paid;
+ q('.fee-paid').hidden=!!initial?.paid;
+ function read(){
+  const kind=f.kind.value.trim(),base=feeUnits(f.base.value),discount=feeUnits(f.discount.value||'0'),mode=f.mode.value;
+  const total=feeTotal(base,mode,discount);
+  return total&&kind?{kind,base,discount,mode,total}:null;
+ }
+ function preview(){
+  const bill=read();
+  q('output').innerHTML=bill?feeSummary(bill):'حددي نوع الاستشارة وسعرها. لازم يكون الخصم أقل من السعر.';
+ }
+ if(initial){
+  f.kind.value=initial.kind;f.base.value=initial.base/100;
+  f.mode.value=initial.mode;f.discount.value=initial.discount/100;
+  notice.textContent=initial.paid?'تم تسجيل السداد يدويًا في '+initial.paid:'الطلب مفعّل · '+feeMoney(initial.total);
+  if(initial.paid)form.innerHTML=feeSummary(initial);
+ }
+ if(!initial?.paid){
+  f.kind.onchange=()=>{f.base.value=f.kind.selectedOptions[0].dataset.price||'';f.discount.value='';preview()};
+  form.oninput=preview;preview();
+ }
+ panel.showModal();
+ if(initial?.paid)return;
+ let busy=false;
+ async function save(action){
+  if(busy||!adminOK()||session!==user)return;
+  const next=action==='cancel'?null:read();
+  if(action!=='cancel'&&!next){preview();return}
+  if(action==='paid'){
+   if(!confirm('تأكيد استلام '+feeMoney(next.total)+' من '+client.name+' خارج التطبيق؟ سيتم إغلاق الطلب.'))return;
+   next.paid=todaySA();
+  }
+  if(!next&&!confirm('إخفاء طلب السداد عن '+client.name+'؟'))return;
+  if(next)next.revision=crypto.randomUUID();
+  busy=true;notice.textContent='جارٍ الحفظ…';
+  panel.oncancel=e=>e.preventDefault();
+  const lock=v=>panel.querySelectorAll('button,input,select').forEach(el=>el.disabled=v);
+  lock(true);
+  try{
+   const ref=doc(db,'clients',client.code);
+   await runTransaction(db,async tx=>{
+    const row=(await tx.get(ref)).data();
+    if(!adminOK()||user!==session||!row||row.archived||row.deleting||row.ownerUid!==client.ownerUid||
+       row.consultationFee?.paid||row.consultationFee?.revision!==initial?.revision)throw Error('changed');
+    tx.update(ref,{consultationFee:next});
+   });
+   client.consultationFee=next;
+   if(user===session&&panel.open){
+    panel.close();await renderClients();
+   }
+  }catch(e){
+   notice.textContent=e.message==='changed'?'تغيّر الملف. أعيدي فتح قائمة العميلات.':'تعذّر الحفظ. تأكدي من الاتصال وحاولي مجددًا.';
+  }finally{busy=false;panel.oncancel=null;lock(false)}
+ }
+ form.onsubmit=e=>{e.preventDefault();save('request')};
+ q('.fee-paid').onclick=()=>save('paid');
+ q('.fee-cancel').onclick=()=>save('cancel');
+}
+
 async function renderClients(){
   const el=$('clientsList');if(!el)return;
   el.innerHTML='<div class="empty-state"><div class="empty-icon">⏳</div><div class="empty-text">جاري التحميل…</div></div>';
@@ -3400,6 +3533,7 @@ async function renderClients(){
         <button class="plan-link">خطة طفلي</button>
         <button class="dates-link">المواعيد</button>
         <button class="journey-link">نسخ رسالة الترحيب</button>
+        ${c.archived?'':'<button class="fee-link">إدارة السداد'+(c.consultationFee?.paid?' · مسدّد':c.consultationFee?' · مطلوب':'')+'</button>'}
         <button class="analysis-link">تحليل الاستشارة</button>
         <button class="csv-link">تحميل CSV</button>
         <div class="file-manage">
@@ -3423,6 +3557,7 @@ async function renderClients(){
   search.oninput();
   el.querySelectorAll('.client-card').forEach((card,i)=>{
     const {code,name}=clients[i],find=selector=>card.querySelector(selector);
+    if(find('.fee-link'))find('.fee-link').onclick=()=>manageFee(clients[i]);
     find('.analysis-link').onclick=()=>editAnalysis(clients[i]);
     const toggle=find('.file-toggle'),actions=find('.file-actions');
     toggle.onclick=()=>{
