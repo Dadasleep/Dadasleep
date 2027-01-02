@@ -816,6 +816,10 @@ dialog.case-analysis{width:min(440px,94vw);max-height:88dvh;font-family:inherit;
       <label for="orderConsent">أوافق على</label>
       <button type="button" class="policy" data-policy="termsScreen">الشروط والأحكام</button>
       و<button type="button" class="policy" data-policy="refundScreen">سياسة الاسترجاع</button>
+      <section hidden id="autoMailPanel">
+        <label><input type="checkbox" id="autoMail"> أرسلي رابط الكتيّب تلقائيًا إلى بريد دادا عند نجاح التجربة</label>
+        <small>تصل رسالة فعلية إلى دادا فقط. لن نرسل إلى البريد المدخل أعلاه. رقم الرسالة التجريبية مستقل عن رقم الطلب المحلي.</small>
+      </section>
       <button class="store-buy-btn" id="orderPay">المتابعة للدفع</button>
       <center><small>تجربة فقط · لن يُخصم أي مبلغ</small></center>
       <center><label><input type="checkbox" id="simulateFailure"> محاكاة تعذّر الدفع</label></center>
@@ -825,7 +829,7 @@ dialog.case-analysis{width:min(440px,94vw);max-height:88dvh;font-family:inherit;
 
 <div id="receiptScreen" class="screen">
   <main class="store-page">
-    <small>محاكاة فقط · ما تم خصم مبلغ أو إرسال بريد إلكتروني</small>
+    <small>محاكاة فقط · لم يُخصم أي مبلغ</small>
     <h1 id="receiptTitle" tabindex="-1"></h1>
     <p id="receiptIntro"></p>
     <article>
@@ -848,6 +852,7 @@ dialog.case-analysis{width:min(440px,94vw);max-height:88dvh;font-family:inherit;
       </div>
     </div>
     <div id="receiptMessage" role="status"></div>
+    <button hidden class="shop-link" id="viewTrialOrder">عرض الطلب في إدارة المتجر</button>
     <button id="backToShop" onclick="goToStore()">العودة للمتجر</button>
   </main>
 </div>
@@ -1412,6 +1417,7 @@ function closePolicy(){
 const checkoutForm = $('checkout');
 function startCheckout(p){
   checkoutForm.reset();
+  $('autoMailPanel').hidden=!adminOK();
   checkoutForm.querySelector('details').open = false;
   $('orderCover').src = p.images[0];
   $('orderTitle').textContent = p.name;
@@ -1438,21 +1444,63 @@ checkoutForm.addEventListener('input', updateCheckout);
 checkoutForm.querySelectorAll('[data-policy]').forEach(btn => {
   btn.onclick = () => openPolicy(btn.dataset.policy);
 });
-// Staging preview only. No payment, order creation or fulfillment.
+// Staging only. Local orders never authorize customer delivery.
+const trialStatus={
+ preview:'معاينة فقط، لم يُرسل بريد.',
+ pending:'جارٍ إرسال الرابط لبريد دادا…',
+ accepted:'قبل Gmail رسالة التجربة لبريد دادا. تحققي من وصولها.',
+ reconnect:'جددي ربط Gmail من إدارة المتجر. لم تُرسل الرسالة.',
+ unknown:'تعذّر تأكيد الإرسال. راجعي بريد دادا قبل تكرار التجربة.'
+};
+async function deliverTrial(order,session){
+ let result='unknown';
+ try{
+   const token=await auth.currentUser.getIdToken();
+   if(!adminOK()||user!==session)throw Error();
+   const response=await fetch('https://dada-delivery-staging.dadasleep-support.workers.dev/oauth/test?product='+order.product,{
+     method:'POST',redirect:'error',headers:{Authorization:'Bearer '+token},signal:AbortSignal.timeout(20000)
+   });
+   if(response.status===409)result='reconnect';
+   else if(response.ok&&(await response.text()).trim()==='OK')result='accepted';
+ }catch{}
+ order.mail=result;
+ let warning='';
+ try{
+   const rows=demoHistory();
+   const row=rows.find(x=>x.id===order.id&&x.owner===order.owner&&x.product===order.product);
+   if(!row)throw Error();
+   row.mail=result;
+   localStorage.setItem(demoKey,JSON.stringify(rows));
+ }catch{warning=' لم تُحفظ حالة البريد محليًا.'}
+ if(currentDemo===order&&session===user){
+   $('receiptMessage').textContent=trialStatus[result]+warning;
+   $('viewTrialOrder').disabled=false;
+ }
+}
+$('viewTrialOrder').onclick=async()=>{
+ if(!adminOK()||!currentDemo)return;
+ const id=currentDemo.id;
+ await enterConsultantApp();
+ await openDesk(1);
+ const search=desk.querySelector('.tools input[type=search]');
+ if(search){search.value=String(id);search.dispatchEvent(new Event('input'))}
+};
+let placingTrial=false;
 checkoutForm.onsubmit = async event => {
   event.preventDefault();
-  if ($('orderPay').disabled) return;
+  if (placingTrial||$('orderPay').disabled||!$('checkoutScreen').classList.contains('active')) return;
+  const session=user, auto=adminOK()&&$('autoMail').checked;
   const product = STORE_PRODUCTS[currentProductId];
   const failed = $('simulateFailure').checked;
   currentDemo=null;
   if(!failed){
     const guest=checkoutForm.elements.mode.value==='guest';
-    $('orderPay').disabled=true;
+    placingTrial=true; $('orderPay').disabled=true;
     try{
-      currentDemo=await demoPurchase(guest?$('orderGuest').querySelector('[type=email]').value:member.email,product.id);
+      currentDemo=await demoPurchase(guest?$('orderGuest').querySelector('[type=email]').value:member.email,product.id,auto);
       $('receiptSuccess').querySelector('bdi').textContent='#'+currentDemo.id;
     }catch{alert('تعذر حفظ طلب التجربة. تأكدي من السماح بالتخزين في المتصفح.');return}
-    finally{updateCheckout()}
+    finally{placingTrial=false;updateCheckout()}
   }
   const item = product.id === 'weaning' ? 'الدليل' : 'السجل';
   $('receiptTitle').textContent = failed ? 'تعذّر إتمام الدفع' : 'شكرًا لثقتك بدادا 💛';
@@ -1466,7 +1514,10 @@ checkoutForm.onsubmit = async event => {
   $('receiptAccount').hidden = failed || !!member;
   $('retryCheckout').hidden = !failed;
   $('backToShop').hidden = !failed && !member;
-  $('receiptMessage').textContent = '';
+  $('viewTrialOrder').hidden=failed||!adminOK();
+  $('viewTrialOrder').disabled=!!(auto&&!failed);
+  $('receiptMessage').textContent=failed?'لم يُنشأ طلب ولم يُرسل بريد.':trialStatus[currentDemo.mail];
+  if(auto&&!failed)void deliverTrial(currentDemo,session);
   showScreen('receiptScreen');
   $('receiptTitle').focus({preventScroll:true});
 };
@@ -3736,9 +3787,9 @@ async function demoOwner(email){
 function demoHistory(){
  return JSON.parse(localStorage.getItem(demoKey)||'[]').filter(x=>['weaning','sijil'].includes(x.product)&&Number.isSafeInteger(x.id));
 }
-async function demoPurchase(email,product){
+async function demoPurchase(email,product,auto){
  const owner=await demoOwner(email),history=demoHistory();
- const order={owner,id:(history[0]?.id||1024)+1,product,date:todaySA()};
+ const order={owner,mail:auto?'pending':'preview',id:(history[0]?.id||1024)+1,product,date:todaySA()};
  localStorage.setItem(demoKey,JSON.stringify([order,...history]));
  return order;
 }
@@ -4502,9 +4553,9 @@ function deliveryPreview(box){
 }
 function ordersPage(box){
  let purchases=[];
- try{purchases=demoHistory().map(o=>({id:o.id,date:o.date,product:o.product,name:'طلب محلي',email:'بريد مخفي',paid:true,sent:true,local:true,amount:parseFloat(STORE_PRODUCTS[o.product].priceNew)}))}catch{}
+ try{purchases=demoHistory().map(o=>({id:o.id,date:o.date,product:o.product,name:'طلب محلي',email:'بريد مخفي',paid:true,sent:o.mail==='accepted',mail:o.mail,local:true,amount:parseFloat(STORE_PRODUCTS[o.product].priceNew)}))}catch{}
  const orders=[...purchases,...sampleOrders];
- box.insertAdjacentHTML('beforeend',demoNote+`<div class="tools"><input type="search" placeholder="رقم الطلب، الاسم أو البريد" aria-label="بحث"><select aria-label="حالة الطلب"><option>كل الطلبات</option><option>مدفوع</option><option>بانتظار الدفع</option><option>بانتظار التسليم</option><option>تم التسليم</option></select><select aria-label="الفترة"><option>كل الفترات</option><option>آخر ٧ أيام</option><option>آخر ٣٠ يومًا</option></select></div><section></section>`);
+ box.insertAdjacentHTML('beforeend','<p class="hint">محاكاة دون دفع. الطلبات المحلية تخص هذا المتصفح، وإرسال التجربة الفعلي يقتصر على بريد دادا.</p>'+`<div class="tools"><input type="search" placeholder="رقم الطلب، الاسم أو البريد" aria-label="بحث"><select aria-label="حالة الطلب"><option>كل الطلبات</option><option>مدفوع</option><option>بانتظار الدفع</option><option>بانتظار التسليم</option><option>تم التسليم</option></select><select aria-label="الفترة"><option>كل الفترات</option><option>آخر ٧ أيام</option><option>آخر ٣٠ يومًا</option></select></div><section></section>`);
  const catalog=document.createElement('details');
  catalog.innerHTML='<summary>المنتجات والأسعار والخصومات</summary><small>معاينة فقط داخل هذا القسم. أسعار الطلبات السابقة محفوظة.</small>';
  box.insertBefore(catalog,box.querySelector('.tools'));
@@ -4530,7 +4581,7 @@ function ordersPage(box){
    if(paid.length)list.insertAdjacentHTML('beforeend','<article><strong>الأكثر مبيعًا</strong>'+Object.values(STORE_PRODUCTS).map(p=>[p.name,paid.filter(o=>o.product===p.id).length]).sort((a,b)=>b[1]-a[1]).map(([label,n])=>'<p>'+label+' · '+n+'</p>').join('')+'</article>');
    for(const o of rows){
      const card=document.createElement('details');
-     card.innerHTML=`<summary>#${o.id} · ${o.name} · ${o.amount} ريال<small>${STORE_PRODUCTS[o.product].name} · ${o.date}</small><small>${o.paid?'مدفوع':'بانتظار الدفع'} · ${o.sent?'تم التسليم':o.paid?'بانتظار التسليم':'لم يُرسل'}</small></summary><p dir="ltr">${o.email}</p>${o.paid?'<button>'+(o.sent?'محاكاة إعادة إرسال الرابط':'محاكاة إرسال الرابط')+'</button>':''}<p role="status">${o.notice||''}</p>`;
+     card.innerHTML=`<summary>#${o.id} · ${o.name} · ${o.amount} ريال<small>${STORE_PRODUCTS[o.product].name} · ${o.date}</small><small>${o.paid?'مدفوع':'بانتظار الدفع'} · ${o.local?(o.mail==='accepted'?'قبل Gmail الرسالة':o.mail==='preview'||!o.mail?'معاينة فقط':o.mail==='reconnect'?'يلزم تجديد الربط':'الإرسال غير مؤكد'):o.sent?'تم التسليم':o.paid?'بانتظار التسليم':'لم يُرسل'}</small></summary><p dir="ltr">${o.email}</p>${o.paid?'<button>'+(o.sent?'محاكاة إعادة إرسال الرابط':'محاكاة إرسال الرابط')+'</button>':''}<p role="status">${o.notice||''}</p>`;
      if(o.paid)card.querySelector('button').onclick=()=>{
        if(o.local)return simulatedMail([o]);
        o.sent=true;o.notice='تمت المحاكاة فقط، لم يُرسل بريد.';
