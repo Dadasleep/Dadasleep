@@ -37,7 +37,7 @@ window.deny=async()=>{auth.currentUser=null;await openDesk(1)};
  assert.equal(await size('.file-toggle'),width<=640?'12px':'13px');
  assert.equal(await p.locator('.file-actions').isVisible(),false);
  await p.click('.file-toggle');
- assert.equal(await p.locator('.file-actions button:visible').count(),11);
+ assert.equal(await p.locator('.file-actions button:visible').count(),12);
  assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
  await p.click('.analysis-link');
  await p.fill('#caseAnalysis [name=primary]','تجربة');
